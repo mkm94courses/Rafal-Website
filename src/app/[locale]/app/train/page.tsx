@@ -1,0 +1,140 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { ChevronLeft, ChevronRight, Dumbbell, PlayCircle, Repeat, Timer } from "lucide-react";
+import { getI18n } from "@/i18n/server";
+import { fmt } from "@/i18n/config";
+import { getCourseFor, getTrainee } from "@/lib/data/trainee";
+import { SetLogger } from "@/components/app/set-logger";
+import { Badge, EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
+import { buttonClass } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
+
+export default function TrainPage({ searchParams }: PageProps<"/[locale]/app/train">) {
+  return (
+    <Suspense fallback={<TrainSkeleton />}>
+      <Train searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/train">["searchParams"] }) {
+  const { locale, t } = await getI18n();
+  const [{ day }, me] = await Promise.all([searchParams, getTrainee(locale)]);
+  const course = me ? await getCourseFor(me.profile.courseId) : null;
+  const base = `/${locale}/app/train`;
+
+  if (!course || course.days.length === 0) {
+    return (
+      <div className="pt-6 lg:pt-10">
+        <PageHeader title={t.app.program} />
+        <EmptyState icon={Dumbbell} title={t.app.noProgram} sub={t.app.pendingSub} />
+      </div>
+    );
+  }
+
+  const idx = Math.max(0, course.days.findIndex((d) => String(d.order) === day));
+  const current = course.days[idx] ?? course.days[0];
+  const prev = course.days[idx - 1];
+  const next = course.days[idx + 1];
+  const Prev = locale === "ar" ? ChevronRight : ChevronLeft;
+  const Next = locale === "ar" ? ChevronLeft : ChevronRight;
+
+  return (
+    <div className="pt-6 lg:pt-10">
+      <PageHeader title={t.app.program} sub={course.name} action={me?.expired ? <Badge tone="danger">{t.app.readOnly}</Badge> : undefined} />
+
+      {/* Day tabs */}
+      <div className="no-scrollbar -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        {course.days.map((d) => {
+          const active = d.id === current.id;
+          return (
+            <Link
+              key={d.id}
+              href={`${base}?day=${d.order}`}
+              scroll={false}
+              className={cn(
+                "flex min-w-24 shrink-0 flex-col items-center rounded-sm border px-4 py-3 transition-colors duration-150",
+                active ? "border-ink bg-surface-inverse text-ink-inverse" : "border-line-strong text-ink-muted hover:border-ink hover:text-ink",
+              )}
+            >
+              <span className={cn("font-mono text-[11px]", active ? "text-ink-inverse-muted" : "text-ink-muted")}>{fmt(t.app.dayN, { n: d.order })}</span>
+              <span className="mt-0.5 max-w-28 truncate text-[15px] font-semibold">{d.isRest ? t.app.restDay : d.title}</span>
+            </Link>
+          );
+        })}
+      </div>
+
+      {current.isRest ? (
+        <EmptyState icon={Timer} title={t.app.restDay} />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {current.items.map((it, i) => (
+            <article key={it.id} className="card p-4 animate-fade" style={{ animationDelay: `${i * 50}ms` }}>
+              <div className="flex items-start gap-3">
+                <span className="metric w-10 shrink-0 text-[28px] leading-none text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold leading-snug">{locale === "ar" ? it.exercise.nameAr : it.exercise.nameEn}</h3>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Badge tone="volt">{it.exercise.muscle}</Badge>
+                    {it.exercise.type && <Badge>{it.exercise.type}</Badge>}
+                  </div>
+                </div>
+                {it.exercise.videoUrl && (
+                  <a href={it.exercise.videoUrl} target="_blank" rel="noreferrer" className="grid size-11 place-items-center rounded-sm border border-line-strong text-ink hover:border-ink" aria-label={t.app.watchVideo}>
+                    <PlayCircle className="size-5" />
+                  </a>
+                )}
+              </div>
+              <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+                {[
+                  { icon: Dumbbell, l: t.app.sets, v: it.sets },
+                  { icon: Repeat, l: t.app.reps, v: it.reps },
+                  { icon: Timer, l: t.app.rest, v: `${it.restSec}${t.common.sec.charAt(0)}` },
+                ].map((s) => (
+                  <div key={s.l} className="rounded-md bg-surface-sunken py-2.5">
+                    <dd className="font-bold tabular-nums">{s.v}</dd>
+                    <dt className="text-[11px] text-ink-muted">{s.l}</dt>
+                  </div>
+                ))}
+              </dl>
+              {it.notes && <p className="mt-3 border-s-2 border-line-strong ps-3 text-[15px] text-ink-muted">{it.notes}</p>}
+              <SetLogger itemId={it.id} sets={it.sets} reps={it.reps} readOnly={me?.expired} />
+            </article>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-6 flex gap-3">
+        {prev ? (
+          <Link href={`${base}?day=${prev.order}`} className={buttonClass("secondary", "md", "flex-1")}>
+            <Prev className="size-5" />
+            {t.common.previous}
+          </Link>
+        ) : (
+          <span className="flex-1" />
+        )}
+        {next && (
+          <Link href={`${base}?day=${next.order}`} className={buttonClass("primary", "md", "flex-1")}>
+            {t.common.next}
+            <Next className="size-5" />
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TrainSkeleton() {
+  return (
+    <div className="grid gap-4 pt-6 lg:pt-10">
+      <Skeleton className="h-10 w-56" />
+      <div className="flex gap-2">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-16 w-24" />
+        ))}
+      </div>
+      <Skeleton className="h-72" />
+      <Skeleton className="h-72" />
+    </div>
+  );
+}

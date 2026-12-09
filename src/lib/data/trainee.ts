@@ -1,0 +1,71 @@
+import "server-only";
+import { cache } from "react";
+import { io } from "next/cache";
+import { db } from "@/lib/db";
+import { requireTrainee } from "@/lib/auth";
+import type { Locale } from "@/i18n/config";
+
+const DAY = 86_400_000;
+
+/** Current trainee + latest subscription. null in preview mode. */
+export const getTrainee = cache(async (locale: Locale) => {
+  await io();
+  const profile = await requireTrainee(locale);
+  if (!profile) return null;
+  const sub = await db.subscription.findFirst({
+    where: { profileId: profile.id },
+    orderBy: { createdAt: "desc" },
+    include: { plan: true },
+  });
+  const now = Date.now();
+  const expired = sub?.status === "EXPIRED" || (!!sub?.endDate && sub.endDate.getTime() < now);
+  const ready = sub?.status === "ACTIVE" || sub?.status === "PAUSED" || expired;
+  return { profile, sub, expired, ready };
+});
+
+export function subscriptionProgress(start?: Date | null, end?: Date | null) {
+  if (!start || !end) return { total: 0, elapsed: 0, left: 0, ratio: 0 };
+  const total = Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY));
+  const elapsed = Math.min(total, Math.max(0, Math.round((Date.now() - start.getTime()) / DAY)));
+  return { total, elapsed, left: total - elapsed, ratio: elapsed / total };
+}
+
+export async function getCourseFor(courseId: string | null) {
+  if (!courseId) return null;
+  return db.course.findUnique({
+    where: { id: courseId },
+    include: {
+      days: {
+        orderBy: { order: "asc" },
+        include: { items: { orderBy: { order: "asc" }, include: { exercise: true } } },
+      },
+    },
+  });
+}
+
+export async function getDietFor(dietId: string | null) {
+  if (!dietId) return null;
+  return db.dietPlan.findUnique({
+    where: { id: dietId },
+    include: {
+      meals: { orderBy: [{ option: "asc" }, { order: "asc" }], include: { items: { include: { foodSource: true } } } },
+    },
+  });
+}
+
+/** Distinct workout dates (YYYY-MM-DD, Baghdad) for a month. */
+export async function getWorkoutDates(profileId: string, monthStart: Date, monthEnd: Date) {
+  const logs = await db.workoutLog.findMany({
+    where: { profileId, loggedAt: { gte: monthStart, lt: monthEnd } },
+    select: { loggedAt: true },
+  });
+  return new Set(logs.map((l) => l.loggedAt.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" })));
+}
+
+export async function getPoints(profileId: string) {
+  const subs = await db.challengeSubmission.findMany({
+    where: { profileId, status: "APPROVED" },
+    include: { challenge: { select: { points: true } } },
+  });
+  return subs.reduce((s, x) => s + x.challenge.points, 0);
+}

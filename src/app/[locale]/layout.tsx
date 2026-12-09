@@ -1,0 +1,47 @@
+import type { Metadata, Viewport } from "next";
+import { Cairo, JetBrains_Mono, Michroma } from "next/font/google";
+import { dirOf, locales } from "@/i18n/config";
+import { getI18n } from "@/i18n/server";
+import { I18nProvider } from "@/i18n/client";
+import "../globals.css";
+
+// Type: Michroma (English, user's choice) · JetBrains Mono (data, brand) · Cairo (Arabic, user's choice)
+const michroma = Michroma({ weight: "400", subsets: ["latin"], variable: "--font-michroma", display: "swap" });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
+const cairo = Cairo({ subsets: ["arabic", "latin"], variable: "--font-cairo", display: "swap" });
+
+export function generateStaticParams() {
+  return locales.map((locale) => ({ locale }));
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return {
+    title: { default: `${t.brand.name} — ${t.brand.tagline}`, template: `%s · ${t.brand.name}` },
+    description: t.landing.heroSub,
+    applicationName: t.brand.name,
+    appleWebApp: { capable: true, title: t.brand.name, statusBarStyle: "black-translucent" },
+    formatDetection: { telephone: false },
+  };
+}
+
+export const viewport: Viewport = {
+  themeColor: "#131415",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  colorScheme: "dark",
+};
+
+export default async function RootLayout({ children }: LayoutProps<"/[locale]">) {
+  const { locale, t } = await getI18n();
+  return (
+    <html lang={locale} dir={dirOf(locale)} data-theme="dark" className={`${michroma.variable} ${mono.variable} ${cairo.variable}`}>
+      <body className="min-h-dvh">
+        <I18nProvider locale={locale} t={t}>
+          {children}
+        </I18nProvider>
+      </body>
+    </html>
+  );
+}

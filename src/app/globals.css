@@ -1,0 +1,273 @@
+@import "tailwindcss";
+
+/*
+ * Rafal Gym — tokens from docs/Brand.pdf ("Motus — design system").
+ * Carbon (dark) is the default theme; Chalk (light) via <html data-theme="light">.
+ */
+
+:root,
+[data-theme="dark"] {
+  --surface: #131415;
+  --surface-raised: #1e2022;
+  --surface-sunken: #0c0d0e;
+  --surface-inverse: #efece5;
+  --ink: #efece5;
+  --ink-muted: #a9aba7;
+  --ink-inverse: #1a1b1d;
+  --ink-inverse-muted: #4a4d50;
+  --line: #2c2f32;
+  --line-strong: #6b6e71;
+  --volt: #c8f03c;
+  --volt-hover: #d6f866;
+  --volt-soft: #26300a;
+  --on-volt: #1a1b1d;
+  --accent-text: #c8f03c;
+  --success: #7fd48c;
+  --success-soft: #173320;
+  --danger: #ff8a80;
+  --danger-soft: #3a1714;
+  --focus: #c8f03c;
+  --shadow-lift: 0 18px 40px rgb(0 0 0 / 0.5);
+}
+
+[data-theme="light"] {
+  --surface: #e9e6df;
+  --surface-raised: #f4f2ed;
+  --surface-sunken: #dedbd3;
+  --surface-inverse: #1a1b1d;
+  --ink: #1a1b1d;
+  --ink-muted: #4a4d50;
+  --ink-inverse: #efece5;
+  --ink-inverse-muted: #a9aba7;
+  --line: #cfccc4;
+  --line-strong: #74777a;
+  --volt: #c8f03c;
+  --volt-hover: #b5dc28;
+  --volt-soft: #e3f2a8;
+  --on-volt: #1a1b1d;
+  --accent-text: #4d6800;
+  --success: #2f6b3a;
+  --success-soft: #d7ead6;
+  --danger: #b3261e;
+  --danger-soft: #f4d9d6;
+  --focus: #1a1b1d;
+  --shadow-lift: 0 18px 40px rgb(0 0 0 / 0.18);
+}
+
+@theme {
+  /* palette */
+  --color-carbon: #1a1b1d;
+  --color-iron: #4a4d50;
+  --color-steel: #a9aba7;
+  --color-chalk: #efece5;
+
+  /* semantic (theme-aware) */
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-inverse: var(--ink-inverse);
+  --color-ink-inverse-muted: var(--ink-inverse-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-volt: var(--volt);
+  --color-volt-hover: var(--volt-hover);
+  --color-volt-soft: var(--volt-soft);
+  --color-on-volt: var(--on-volt);
+  --color-accent: var(--accent-text);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  /* type: Michroma (English) · Cairo (Arabic) · JetBrains Mono (data) */
+  --font-sans: var(--font-michroma), var(--font-cairo), system-ui, sans-serif;
+  --font-arabic: var(--font-cairo), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), var(--font-cairo), ui-monospace, monospace;
+
+  /* radius */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+
+  /* spacing base = 4px → space-1…10 = 1,2,3,4,6,8,12,16,24,32 */
+  --spacing: 4px;
+
+  --shadow-lift: var(--shadow-lift);
+
+  /* layout */
+  --container-site: 1200px;
+  --container-text: 640px;
+
+  /* motion: short and functional */
+  --animate-fade: fade 160ms ease-out both;
+  --animate-pulse-soft: pulse-soft 1.4s ease-in-out infinite;
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes pulse-soft {
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--surface);
+    -webkit-tap-highlight-color: transparent;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+  body {
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+  /* Michroma ships one weight (400) and runs wide: no synthetic bold, smaller base, airier leading */
+  html[lang="en"] body {
+    line-height: 1.6;
+    font-synthesis: none;
+    /* Michroma's x-height is very tall: optically match it to the brand sizes */
+    font-size-adjust: 0.44;
+  }
+  html[lang="en"] :is(.font-mono, .metric, .mono-label, code, input, textarea) {
+    font-size-adjust: none;
+  }
+  /* Dropdowns show Michroma labels: keep them optically matched to body text */
+  html[lang="en"] select {
+    font-size-adjust: 0.44;
+  }
+  html[lang="en"] :is(h1, h2, h3, h4) {
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+  html[lang="ar"] body {
+    font-family: var(--font-arabic);
+    font-size: 18px;
+    line-height: 1.7;
+  }
+
+  /* Headlines: tight in Latin, looser and untracked in Arabic */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  html[lang="ar"] :is(h1, h2, h3, h4) {
+    letter-spacing: 0;
+    line-height: 1.2;
+  }
+
+  ::selection {
+    background: var(--volt);
+    color: var(--on-volt);
+  }
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+  }
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+  /* focus-ring: 2px gap in the page colour, then a 2px ring (ink on Chalk, Volt on Carbon) */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* Icons: 1.6px line, round caps & joins, currentColor */
+  svg.lucide {
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .container-site {
+    @apply mx-auto w-full max-w-(--container-site) px-4 md:px-8;
+  }
+  .card {
+    @apply rounded-md border border-line bg-surface-raised;
+  }
+  .input {
+    @apply h-12 w-full rounded-sm border border-line-strong bg-surface-sunken px-4 text-[16px] text-ink transition-colors duration-150 outline-none placeholder:text-ink-muted/70 focus:border-ink;
+  }
+  textarea.input {
+    @apply h-auto min-h-28 py-3 leading-relaxed;
+  }
+  .label {
+    @apply mb-2 block text-[15px] font-medium text-ink;
+  }
+  /* mono label / eyebrow / table header */
+  .mono-label {
+    @apply font-mono text-[11px] font-medium tracking-[0.08em] uppercase;
+  }
+  /* Arabic script must never be letter-spaced (it breaks the joins) */
+  html[lang="ar"] .mono-label {
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+  .metric {
+    @apply font-mono font-medium tracking-tight tabular-nums;
+  }
+  .chip {
+    @apply inline-flex min-h-11 items-center gap-2 rounded-sm border border-line-strong px-4 text-[15px] text-ink-muted transition-colors duration-150 select-none hover:border-ink hover:text-ink;
+  }
+  .chip[data-active="true"] {
+    @apply border-ink bg-surface-raised text-ink;
+  }
+  .rule {
+    @apply border-b border-ink pb-3;
+  }
+  .skeleton {
+    @apply animate-pulse-soft rounded-sm bg-surface-raised;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
+/* Forward arrows / chevrons mirror in RTL */
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}

@@ -1,0 +1,42 @@
+"use client";
+import { useActionState } from "react";
+import { KeyRound, Loader2, LogOut } from "lucide-react";
+import { useI18n } from "@/i18n/client";
+import { changePassword, logout } from "@/app/actions/auth";
+import { Button } from "@/components/ui/button";
+
+export function ChangePasswordForm() {
+  const { t } = useI18n();
+  const [state, action, pending] = useActionState(changePassword, undefined);
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+      <div>
+        <label className="label">{t.app.newPassword}</label>
+        <input name="password" type="password" minLength={8} required dir="ltr" autoComplete="new-password" className="input" />
+      </div>
+      <Button variant="secondary" type="submit" disabled={pending}>
+        {pending ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+        {t.app.changePassword}
+      </Button>
+      {state?.ok && <p className="text-sm text-success sm:col-span-2">{t.app.passwordChanged}</p>}
+      {state?.error && (
+        <p className="text-sm text-danger sm:col-span-2">
+          {state.error === "preview" ? t.subscribe.errors.preview : state.error === "short" ? t.subscribe.passwordShort : t.subscribe.errors.server}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function LogoutButton({ className }: { className?: string }) {
+  const { locale, t } = useI18n();
+  return (
+    <form action={logout} className={className}>
+      <input type="hidden" name="locale" value={locale} />
+      <Button variant="danger" type="submit" className="w-full">
+        <LogOut className="rtl-flip size-4" />
+        {t.common.logout}
+      </Button>
+    </form>
+  );
+}

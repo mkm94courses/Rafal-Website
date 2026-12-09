@@ -1,0 +1,475 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { refresh, updateTag } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { assertStaff, isPreview, normalizeUsername, USERNAME_RE, usernameToEmail } from "@/lib/auth";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
+
+const DAY = 86_400_000;
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const opt = (f: FormData, k: string) => str(f, k) || null;
+const int = (f: FormData, k: string, d = 0) => {
+  const n = Number(f.get(k));
+  return Number.isFinite(n) && str(f, k) !== "" ? n : d;
+};
+
+async function guard() {
+  if (isPreview) return null;
+  return assertStaff();
+}
+
+// ───────── Subscriptions ─────────
+
+export async function subscriptionAction(formData: FormData) {
+  if (!(await guard())) return;
+  const id = str(formData, "subscriptionId");
+  const action = str(formData, "action");
+  const sub = await db.subscription.findUnique({ where: { id }, include: { plan: true } });
+  if (!sub) return;
+  const now = new Date();
+  const days = sub.plan.durationDays;
+
+  if (action === "activate") {
+    await db.subscription.update({ where: { id }, data: { status: "ACTIVE", startDate: now, endDate: new Date(now.getTime() + days * DAY) } });
+  } else if (action === "renew") {
+    const from = sub.endDate && sub.endDate > now ? sub.endDate : now;
+    await db.subscription.update({ where: { id }, data: { status: "ACTIVE", startDate: sub.startDate ?? now, endDate: new Date(from.getTime() + days * DAY), pausedAt: null } });
+    await db.renewalRequest.updateMany({ where: { profileId: sub.profileId, status: "OPEN" }, data: { status: "DONE" } });
+  } else if (action === "pause") {
+    await db.subscription.update({ where: { id }, data: { status: "PAUSED", pausedAt: now } });
+  } else if (action === "resume" && sub.pausedAt && sub.endDate) {
+    const shift = now.getTime() - sub.pausedAt.getTime();
+    await db.subscription.update({ where: { id }, data: { status: "ACTIVE", pausedAt: null, endDate: new Date(sub.endDate.getTime() + shift) } });
+  } else if (action === "prepare") {
+    await db.subscription.update({ where: { id }, data: { status: "PREPARING" } });
+  } else if (action === "dates") {
+    const start = str(formData, "startDate");
+    const end = str(formData, "endDate");
+    await db.subscription.update({ where: { id }, data: { startDate: start ? new Date(start) : null, endDate: end ? new Date(end) : null } });
+  }
+  refresh();
+}
+
+async function deepCopyCourse(courseId: string, profileId: string | null) {
+  const src = await db.course.findUnique({ where: { id: courseId }, include: { days: { include: { items: true } } } });
+  if (!src) return null;
+  const copy = await db.course.create({
+    data: {
+      name: src.name,
+      description: src.description,
+      isTemplate: !profileId,
+      forProfileId: profileId,
+      createdBy: src.createdBy,
+      days: {
+        create: src.days.map((d) => ({
+          order: d.order,
+          title: d.title,
+          isRest: d.isRest,
+          items: { create: d.items.map((i) => ({ exerciseId: i.exerciseId, order: i.order, sets: i.sets, reps: i.reps, restSec: i.restSec, notes: i.notes })) },
+        })),
+      },
+    },
+  });
+  return copy.id;
+}
+
+async function deepCopyDiet(dietId: string, profileId: string) {
+  const src = await db.dietPlan.findUnique({ where: { id: dietId }, include: { meals: { include: { items: true } } } });
+  if (!src) return null;
+  const copy = await db.dietPlan.create({
+    data: {
+      name: src.name,
+      description: src.description,
+      isTemplate: false,
+      forProfileId: profileId,
+      calories: src.calories,
+      proteinG: src.proteinG,
+      meals: {
+        create: src.meals.map((m) => ({
+          option: m.option,
+          type: m.type,
+          order: m.order,
+          notes: m.notes,
+          items: { create: m.items.map((i) => ({ foodSourceId: i.foodSourceId, grams: i.grams, note: i.note })) },
+        })),
+      },
+    },
+  });
+  return copy.id;
+}
+
+export async function assignProgram(formData: FormData) {
+  if (!(await guard())) return;
+  const profileId = str(formData, "profileId");
+  const kind = str(formData, "kind");
+  const sourceId = str(formData, "sourceId");
+  const copy = formData.get("copy") === "on";
+  if (!sourceId) return;
+  if (kind === "course") {
+    const courseId = copy ? await deepCopyCourse(sourceId, profileId) : sourceId;
+    if (courseId) await db.profile.update({ where: { id: profileId }, data: { courseId } });
+  } else {
+    const dietPlanId = copy ? await deepCopyDiet(sourceId, profileId) : sourceId;
+    if (dietPlanId) await db.profile.update({ where: { id: profileId }, data: { dietPlanId } });
+  }
+  // once both are assigned, the subscription is ready to activate
+  refresh();
+}
+
+export type LoginFormState = { ok?: boolean; error?: "username" | "taken" | "password" | "server" } | undefined;
+
+/**
+ * The admin creates (or changes) a trainee's username and password.
+ * The trainee file exists from sign-up; the login account is linked to it with the same id.
+ */
+export async function setTraineeLogin(_: LoginFormState, formData: FormData): Promise<LoginFormState> {
+  if (!(await guard())) return { error: "server" };
+  const profileId = str(formData, "profileId");
+  const username = normalizeUsername(str(formData, "username"));
+  const password = str(formData, "password");
+  if (!USERNAME_RE.test(username)) return { error: "username" };
+
+  const profile = await db.profile.findUnique({ where: { id: profileId }, select: { id: true, username: true, fullName: true } });
+  if (!profile) return { error: "server" };
+  const other = await db.profile.findUnique({ where: { username }, select: { id: true } });
+  if (other && other.id !== profile.id) return { error: "taken" };
+
+  const auth = createSupabaseAdmin().auth.admin;
+  if (!profile.username) {
+    if (password.length < 8) return { error: "password" };
+    const { error } = await auth.createUser({
+      id: profile.id,
+      email: usernameToEmail(username),
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: profile.fullName },
+    });
+    if (error) return { error: error.code === "email_exists" ? "taken" : "server" };
+  } else {
+    if (password && password.length < 8) return { error: "password" };
+    const { error } = await auth.updateUserById(profile.id, {
+      email: usernameToEmail(username),
+      email_confirm: true,
+      ...(password ? { password } : {}),
+    });
+    if (error) return { error: error.code === "email_exists" ? "taken" : "server" };
+  }
+  await db.profile.update({ where: { id: profile.id }, data: { username } });
+  refresh();
+  return { ok: true };
+}
+
+export async function markRenewalDone(formData: FormData) {
+  if (!(await guard())) return;
+  await db.renewalRequest.update({ where: { id: str(formData, "id") }, data: { status: "DONE" } });
+  refresh();
+}
+
+// ───────── Exercises ─────────
+
+export async function saveExercise(formData: FormData) {
+  if (!(await guard())) return;
+  const data = {
+    nameAr: str(formData, "nameAr"),
+    nameEn: str(formData, "nameEn") || str(formData, "nameAr"),
+    type: opt(formData, "type"),
+    muscle: str(formData, "muscle"),
+    category: (str(formData, "category") || "GENERAL") as ExerciseCategory,
+    videoUrl: opt(formData, "videoUrl"),
+    notes: opt(formData, "notes"),
+  };
+  if (!data.nameAr || !data.muscle) return;
+  const id = str(formData, "id");
+  if (id) await db.exercise.update({ where: { id }, data });
+  else await db.exercise.create({ data });
+  refresh();
+}
+
+export async function deleteExercise(formData: FormData) {
+  if (!(await guard())) return;
+  await db.exercise.delete({ where: { id: str(formData, "id") } }).catch(() => {});
+  refresh();
+}
+
+// ───────── Courses ─────────
+
+export async function createCourse(formData: FormData) {
+  const staff = await guard();
+  if (!staff) return;
+  const locale = str(formData, "locale") || "ar";
+  const fromId = str(formData, "fromId");
+  const name = str(formData, "name");
+  let id: string;
+  if (fromId) {
+    const copied = await deepCopyCourse(fromId, null);
+    if (!copied) return;
+    await db.course.update({ where: { id: copied }, data: { name: name || undefined, createdBy: staff.fullName } });
+    id = copied;
+  } else {
+    if (!name) return;
+    id = (await db.course.create({ data: { name, description: opt(formData, "description"), createdBy: staff.fullName } })).id;
+  }
+  redirect(`/${locale}/admin/courses/${id}`);
+}
+
+export async function updateCourse(formData: FormData) {
+  if (!(await guard())) return;
+  const name = str(formData, "name");
+  if (!name) return;
+  await db.course.update({ where: { id: str(formData, "id") }, data: { name, description: opt(formData, "description") } });
+  refresh();
+}
+
+export async function addCourseDay(formData: FormData) {
+  if (!(await guard())) return;
+  const courseId = str(formData, "courseId");
+  const count = await db.courseDay.count({ where: { courseId } });
+  await db.courseDay.create({ data: { courseId, order: count + 1, title: str(formData, "title") || `#${count + 1}`, isRest: formData.get("isRest") === "on" } });
+  refresh();
+}
+
+export async function deleteCourseDay(formData: FormData) {
+  if (!(await guard())) return;
+  await db.courseDay.delete({ where: { id: str(formData, "id") } });
+  refresh();
+}
+
+export async function addCourseItem(formData: FormData) {
+  if (!(await guard())) return;
+  const dayId = str(formData, "dayId");
+  const exerciseId = str(formData, "exerciseId");
+  if (!exerciseId) return;
+  const count = await db.courseExercise.count({ where: { dayId } });
+  await db.courseExercise.create({
+    data: { dayId, exerciseId, order: count + 1, sets: int(formData, "sets", 3), reps: str(formData, "reps") || "10-12", restSec: int(formData, "restSec", 60), notes: opt(formData, "notes") },
+  });
+  refresh();
+}
+
+export async function deleteCourseItem(formData: FormData) {
+  if (!(await guard())) return;
+  await db.courseExercise.delete({ where: { id: str(formData, "id") } });
+  refresh();
+}
+
+export async function deleteCourse(formData: FormData) {
+  if (!(await guard())) return;
+  await db.course.delete({ where: { id: str(formData, "id") } });
+  redirect(`/${str(formData, "locale") || "ar"}/admin/courses`);
+}
+
+// ───────── Nutrition ─────────
+
+export async function saveFood(formData: FormData) {
+  if (!(await guard())) return;
+  const data = {
+    nameAr: str(formData, "nameAr"),
+    nameEn: str(formData, "nameEn") || str(formData, "nameAr"),
+    category: str(formData, "category") || "protein",
+    kcal: int(formData, "kcal"),
+    protein: int(formData, "protein"),
+    carbs: int(formData, "carbs"),
+    fat: int(formData, "fat"),
+  };
+  if (!data.nameAr) return;
+  await db.foodSource.create({ data });
+  refresh();
+}
+
+export async function deleteFood(formData: FormData) {
+  if (!(await guard())) return;
+  await db.foodSource.delete({ where: { id: str(formData, "id") } }).catch(() => {});
+  refresh();
+}
+
+export async function createDiet(formData: FormData) {
+  if (!(await guard())) return;
+  const name = str(formData, "name");
+  if (!name) return;
+  const plan = await db.dietPlan.create({
+    data: { name, description: opt(formData, "description"), calories: int(formData, "calories") || null, proteinG: int(formData, "proteinG") || null },
+  });
+  redirect(`/${str(formData, "locale") || "ar"}/admin/nutrition/${plan.id}`);
+}
+
+export async function updateDiet(formData: FormData) {
+  if (!(await guard())) return;
+  const name = str(formData, "name");
+  if (!name) return;
+  await db.dietPlan.update({
+    where: { id: str(formData, "id") },
+    data: { name, description: opt(formData, "description"), calories: int(formData, "calories") || null, proteinG: int(formData, "proteinG") || null },
+  });
+  refresh();
+}
+
+export async function addMeal(formData: FormData) {
+  if (!(await guard())) return;
+  const dietPlanId = str(formData, "dietPlanId");
+  const option = int(formData, "option", 1);
+  const count = await db.dietMeal.count({ where: { dietPlanId, option } });
+  await db.dietMeal.create({ data: { dietPlanId, option, type: (str(formData, "type") || "BREAKFAST") as MealType, order: count + 1, notes: opt(formData, "notes") } });
+  refresh();
+}
+
+export async function deleteMeal(formData: FormData) {
+  if (!(await guard())) return;
+  await db.dietMeal.delete({ where: { id: str(formData, "id") } });
+  refresh();
+}
+
+export async function addMealItem(formData: FormData) {
+  if (!(await guard())) return;
+  const foodSourceId = str(formData, "foodSourceId");
+  if (!foodSourceId) return;
+  await db.dietMealItem.create({ data: { mealId: str(formData, "mealId"), foodSourceId, grams: int(formData, "grams", 100), note: opt(formData, "note") } });
+  refresh();
+}
+
+export async function deleteMealItem(formData: FormData) {
+  if (!(await guard())) return;
+  await db.dietMealItem.delete({ where: { id: str(formData, "id") } });
+  refresh();
+}
+
+export async function deleteDiet(formData: FormData) {
+  if (!(await guard())) return;
+  await db.dietPlan.delete({ where: { id: str(formData, "id") } });
+  redirect(`/${str(formData, "locale") || "ar"}/admin/nutrition`);
+}
+
+// ───────── Challenges ─────────
+
+export async function saveChallenge(formData: FormData) {
+  if (!(await guard())) return;
+  const endsAt = str(formData, "endsAt");
+  const data = {
+    titleAr: str(formData, "titleAr"),
+    titleEn: str(formData, "titleEn") || str(formData, "titleAr"),
+    descAr: opt(formData, "descAr"),
+    descEn: opt(formData, "descEn"),
+    points: int(formData, "points", 10),
+    endsAt: endsAt ? new Date(endsAt) : null,
+  };
+  if (!data.titleAr) return;
+  await db.challenge.create({ data });
+  refresh();
+}
+
+export async function toggleChallenge(formData: FormData) {
+  if (!(await guard())) return;
+  const id = str(formData, "id");
+  const c = await db.challenge.findUnique({ where: { id } });
+  if (c) await db.challenge.update({ where: { id }, data: { isActive: !c.isActive } });
+  refresh();
+}
+
+export async function reviewSubmission(formData: FormData) {
+  if (!(await guard())) return;
+  const status = str(formData, "status") === "APPROVED" ? "APPROVED" : "REJECTED";
+  await db.challengeSubmission.update({ where: { id: str(formData, "id") }, data: { status, reviewedAt: new Date() } });
+  refresh();
+}
+
+// ───────── Settings ─────────
+
+export async function saveSiteContent(formData: FormData) {
+  if (!(await guard())) return;
+  const keys = ["hero_sub", "coach_bio", "whatsapp", "phone", "email", "instagram", "stat_years", "stat_clients", "stat_mode"];
+  const published = str(formData, "mode") !== "draft";
+  await db.$transaction(
+    keys.map((key) =>
+      db.siteContent.upsert({
+        where: { key },
+        create: { key, valueAr: str(formData, `${key}_ar`), valueEn: str(formData, `${key}_en`) || str(formData, `${key}_ar`), published },
+        update: { valueAr: str(formData, `${key}_ar`), valueEn: str(formData, `${key}_en`) || str(formData, `${key}_ar`), published },
+      }),
+    ),
+  );
+  updateTag("site-content");
+  refresh();
+}
+
+export async function savePlan(formData: FormData) {
+  if (!(await guard())) return;
+  const schema = z.object({
+    kind: z.enum(["SELF_GUIDED", "WEEKLY_FOLLOWUP", "DAILY_FOLLOWUP"]),
+    nameAr: z.string().min(2),
+    nameEn: z.string().min(2),
+    price: z.coerce.number().int().min(0),
+    oldPrice: z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number().int().min(0).nullable()),
+    durationDays: z.coerce.number().int().min(1).default(30),
+    sortOrder: z.coerce.number().int().default(0),
+  });
+  const d = schema.safeParse({ ...Object.fromEntries(formData), nameEn: str(formData, "nameEn") || str(formData, "nameAr") });
+  if (!d.success) return;
+  const lines = (k: string) => str(formData, k).split("\n").map((x) => x.trim()).filter(Boolean);
+  const data = {
+    ...d.data,
+    descAr: opt(formData, "descAr"),
+    descEn: opt(formData, "descEn"),
+    isOffer: formData.get("isOffer") === "on",
+    featuresAr: lines("featuresAr"),
+    featuresEn: lines("featuresEn"),
+  };
+  const id = str(formData, "id");
+  if (id) await db.plan.update({ where: { id }, data });
+  else {
+    // Internal URL slug, never typed by the admin
+    const slug = `${d.data.kind.toLowerCase().replace(/_/g, "-")}-${Date.now().toString(36)}`;
+    await db.plan.create({ data: { ...data, slug } });
+  }
+  updateTag("plans");
+  refresh();
+}
+
+export async function togglePlan(formData: FormData) {
+  if (!(await guard())) return;
+  const p = await db.plan.findUnique({ where: { id: str(formData, "id") } });
+  if (p) await db.plan.update({ where: { id: p.id }, data: { isActive: !p.isActive } });
+  updateTag("plans");
+  refresh();
+}
+
+export async function addSupervisor(formData: FormData) {
+  const staff = await guard();
+  if (!staff || staff.role !== "ADMIN") return;
+  const username = normalizeUsername(str(formData, "username"));
+  const password = str(formData, "password");
+  const fullName = str(formData, "fullName");
+  if (!USERNAME_RE.test(username) || password.length < 8 || !fullName) return;
+  if (await db.profile.findUnique({ where: { username } })) return;
+  const { data, error } = await createSupabaseAdmin().auth.admin.createUser({ email: usernameToEmail(username), password, email_confirm: true });
+  if (error || !data.user) return;
+  await db.profile.create({ data: { id: data.user.id, fullName, username, role: "SUPERVISOR" } });
+  refresh();
+}
+
+// ───────── Success stories (home page "Results") ─────────
+
+export async function saveTestimonial(formData: FormData) {
+  if (!(await guard())) return;
+  const num = (k: string) => (str(formData, k) === "" ? null : Number(str(formData, k)));
+  const data = {
+    name: str(formData, "name"),
+    textAr: str(formData, "textAr"),
+    textEn: str(formData, "textEn") || str(formData, "textAr"),
+    beforeKg: num("beforeKg"),
+    afterKg: num("afterKg"),
+    weeks: num("weeks"),
+  };
+  if (!data.name || !data.textAr) return;
+  await db.testimonial.create({ data });
+  updateTag("testimonials");
+  refresh();
+}
+
+export async function deleteTestimonial(formData: FormData) {
+  if (!(await guard())) return;
+  await db.testimonial.delete({ where: { id: str(formData, "id") } }).catch(() => {});
+  updateTag("testimonials");
+  refresh();
+}

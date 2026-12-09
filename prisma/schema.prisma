@@ -1,0 +1,463 @@
+// Rafal Gym — database schema (Supabase Postgres)
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Enums ─────────────
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  TRAINEE
+}
+
+enum PlanKind {
+  SELF_GUIDED
+  WEEKLY_FOLLOWUP
+  DAILY_FOLLOWUP
+}
+
+enum SubscriptionStatus {
+  PENDING // الطلب وصل، ينتظر التجهيز
+  PREPARING // قيد التجهيز
+  ACTIVE
+  PAUSED
+  EXPIRED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHT
+  MODERATE
+  HIGH
+}
+
+enum Experience {
+  BEGINNER
+  ONE_YEAR
+  TWO_YEARS
+  MORE
+}
+
+enum TrainingPlace {
+  GYM
+  HOME
+}
+
+enum GymDuration {
+  UNDER_30
+  BETWEEN_30_60
+  OPEN
+}
+
+enum Goal {
+  FAT_LOSS
+  BULK
+  FITNESS
+  HEALTH
+}
+
+enum CoffeeRate {
+  ZERO
+  ONE
+  TWO
+  MORE
+}
+
+enum MeatPreference {
+  CHICKEN
+  BEEF
+  FISH
+  MIXED
+}
+
+enum AttachmentKind {
+  RECEIPT
+  LAB_TEST
+  BODY_PHOTO
+  SUPPLEMENT
+  DIET_HISTORY
+  HOME_EQUIPMENT
+  PROGRESS_PHOTO
+}
+
+enum ExerciseCategory {
+  GENERAL
+  HOME
+  INJURY
+  STRETCH
+}
+
+enum MealType {
+  BREAKFAST
+  SNACK
+  LUNCH
+  DINNER
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RequestStatus {
+  OPEN
+  DONE
+}
+
+// ───────────── Users ─────────────
+
+/// One row per Supabase auth user (id = auth.users.id)
+model Profile {
+  id         String   @id @db.Uuid
+  role       Role     @default(TRAINEE)
+  memberCode Int      @unique @default(autoincrement())
+  fullName   String
+  /// Login username — set by the admin for trainees; the admin's own username is their email
+  username   String?  @unique
+  phone      String?  @unique
+  avatarUrl  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  subscriptions   Subscription[]
+  intake          Intake?
+  attachments     Attachment[]
+  weights         WeightEntry[]
+  workoutLogs     WorkoutLog[]
+  submissions     ChallengeSubmission[]
+  renewalRequests RenewalRequest[]
+
+  courseId   String?
+  course     Course?   @relation("AssignedCourse", fields: [courseId], references: [id], onDelete: SetNull)
+  dietPlanId String?
+  dietPlan   DietPlan? @relation("AssignedDiet", fields: [dietPlanId], references: [id], onDelete: SetNull)
+
+  /// Supervisor → trainees he follows
+  supervisorId String?   @db.Uuid
+  supervisor   Profile?  @relation("Supervision", fields: [supervisorId], references: [id], onDelete: SetNull)
+  trainees     Profile[] @relation("Supervision")
+
+  @@index([role])
+}
+
+// ───────────── Plans & subscriptions ─────────────
+
+model Plan {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  kind         PlanKind
+  isOffer      Boolean  @default(false)
+  nameAr       String
+  nameEn       String
+  descAr       String?
+  descEn       String?
+  featuresAr   String[]
+  featuresEn   String[]
+  price        Int // IQD
+  oldPrice     Int?
+  durationDays Int      @default(30)
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  subscriptions   Subscription[]
+  renewalRequests RenewalRequest[]
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  profileId String             @db.Uuid
+  profile   Profile            @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      Plan               @relation(fields: [planId], references: [id])
+  status    SubscriptionStatus @default(PENDING)
+  startDate DateTime?
+  endDate   DateTime?
+  pausedAt  DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([status])
+  @@index([profileId])
+}
+
+model RenewalRequest {
+  id        String        @id @default(cuid())
+  profileId String        @db.Uuid
+  profile   Profile       @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      Plan          @relation(fields: [planId], references: [id])
+  status    RequestStatus @default(OPEN)
+  createdAt DateTime      @default(now())
+}
+
+/// Subscription questionnaire (أسئلة استمارة الاشتراك)
+model Intake {
+  id        String  @id @default(cuid())
+  profileId String  @unique @db.Uuid
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  // Step 1
+  gender        Gender
+  age           Int
+  weightKg      Float
+  heightCm      Float
+  activityLevel ActivityLevel
+  region        String
+  job           String
+
+  // Step 2
+  breakfastWork   String?
+  lunchWork       String?
+  dinnerWork      String?
+  breakfastOff    String?
+  lunchOff        String?
+  dinnerOff       String?
+  experience      Experience
+  experienceTypes String[]
+  experienceNotes String?
+  trainingPlace   TrainingPlace
+  gymDuration     GymDuration?
+  trainingDays    Int
+
+  // Step 3
+  targetWeightKg     Float
+  goal               Goal
+  forbiddenFoods     String?
+  favoriteFoods      String?
+  coffeeRate         CoffeeRate
+  coffeeType         String?
+  meatPreference     MeatPreference
+  canBuySupplements  Boolean
+
+  // Step 4
+  injuries        String?
+  armCm           Float?
+  waistCm         Float?
+  hipCm           Float?
+  legCm           Float?
+  supplementsNow  String?
+  dietHistory     String?
+  lastDiet        String?
+  eatingReason    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Attachment {
+  id        String         @id @default(cuid())
+  profileId String         @db.Uuid
+  profile   Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind      AttachmentKind
+  path      String // Supabase Storage object path
+  createdAt DateTime       @default(now())
+
+  @@index([profileId, kind])
+}
+
+// ───────────── Training ─────────────
+
+model Exercise {
+  id         String           @id @default(cuid())
+  nameAr     String
+  nameEn     String
+  type       String? // compound / isolation / cardio …
+  muscle     String
+  category   ExerciseCategory @default(GENERAL)
+  videoUrl   String?
+  thumbUrl   String?
+  notes      String?
+  createdAt  DateTime         @default(now())
+
+  items CourseExercise[]
+
+  @@index([muscle])
+  @@index([category])
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isTemplate  Boolean  @default(true)
+  /// When copied for one trainee
+  forProfileId String?  @db.Uuid
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  days     CourseDay[]
+  assigned Profile[]   @relation("AssignedCourse")
+}
+
+model CourseDay {
+  id       String           @id @default(cuid())
+  courseId String
+  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  order    Int
+  title    String
+  isRest   Boolean          @default(false)
+  items    CourseExercise[]
+
+  @@index([courseId, order])
+}
+
+model CourseExercise {
+  id         String   @id @default(cuid())
+  dayId      String
+  day        CourseDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise @relation(fields: [exerciseId], references: [id])
+  order      Int
+  sets       Int      @default(3)
+  reps       String   @default("10-12")
+  restSec    Int      @default(60)
+  notes      String?
+
+  logs WorkoutLog[]
+}
+
+model WorkoutLog {
+  id               String         @id @default(cuid())
+  profileId        String         @db.Uuid
+  profile          Profile        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  courseExerciseId String
+  courseExercise   CourseExercise @relation(fields: [courseExerciseId], references: [id], onDelete: Cascade)
+  setIndex         Int
+  reps             Int
+  weightKg         Float
+  loggedAt         DateTime       @default(now())
+
+  @@index([profileId, loggedAt])
+}
+
+// ───────────── Nutrition ─────────────
+
+model FoodSource {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  category  String // protein / carbs / fat / vegetables / fruits …
+  kcal      Float // per 100g
+  protein   Float
+  carbs     Float
+  fat       Float
+  createdAt DateTime @default(now())
+
+  items DietMealItem[]
+}
+
+model DietPlan {
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  isTemplate   Boolean  @default(true)
+  forProfileId String?  @db.Uuid
+  calories     Int?
+  proteinG     Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  meals    DietMeal[]
+  assigned Profile[]  @relation("AssignedDiet")
+}
+
+model DietMeal {
+  id         String         @id @default(cuid())
+  dietPlanId String
+  dietPlan   DietPlan       @relation(fields: [dietPlanId], references: [id], onDelete: Cascade)
+  option     Int            @default(1) // الخيار الأول / الثاني
+  type       MealType
+  order      Int
+  notes      String?
+  items      DietMealItem[]
+}
+
+model DietMealItem {
+  id           String     @id @default(cuid())
+  mealId       String
+  meal         DietMeal   @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  foodSourceId String
+  foodSource   FoodSource @relation(fields: [foodSourceId], references: [id])
+  grams        Float
+  note         String?
+}
+
+model WeightEntry {
+  id        String   @id @default(cuid())
+  profileId String   @db.Uuid
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  weightKg  Float
+  date      DateTime @default(now())
+
+  @@index([profileId, date])
+}
+
+// ───────────── Challenges ─────────────
+
+model Challenge {
+  id        String   @id @default(cuid())
+  titleAr   String
+  titleEn   String
+  descAr    String?
+  descEn    String?
+  points    Int      @default(10)
+  isActive  Boolean  @default(true)
+  endsAt    DateTime?
+  createdAt DateTime @default(now())
+
+  submissions ChallengeSubmission[]
+}
+
+model ChallengeSubmission {
+  id          String           @id @default(cuid())
+  challengeId String
+  challenge   Challenge        @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  profileId   String           @db.Uuid
+  profile     Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  status      SubmissionStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  reviewedAt  DateTime?
+
+  @@unique([challengeId, profileId])
+}
+
+// ───────────── Site content (Settings) ─────────────
+
+model SiteContent {
+  key       String   @id
+  valueAr   String
+  valueEn   String
+  published Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+/// Results section on the public page (آراء ونتائج المتدربين)
+model Testimonial {
+  id        String   @id @default(cuid())
+  name      String
+  textAr    String
+  textEn    String
+  beforeKg  Float?
+  afterKg   Float?
+  weeks     Int?
+  imageUrl  String?
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
