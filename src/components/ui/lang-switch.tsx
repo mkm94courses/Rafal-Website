@@ -1,15 +1,30 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { Globe } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { cn } from "@/lib/cn";
 
-export function LangSwitch({ className, compact }: { className?: string; compact?: boolean }) {
+type Props = { className?: string; compact?: boolean };
+
+/** The static shell links to the other locale's home; once the pathname is known it links to the same page. */
+export function LangSwitch(props: Props) {
+  return (
+    <Suspense fallback={<LangSwitchView {...props} pathname={null} />}>
+      <LangSwitchLive {...props} />
+    </Suspense>
+  );
+}
+
+function LangSwitchLive(props: Props) {
+  return <LangSwitchView {...props} pathname={usePathname()} />;
+}
+
+function LangSwitchView({ className, compact, pathname }: Props & { pathname: string | null }) {
   const { locale, t } = useI18n();
-  const pathname = usePathname();
   const other = locale === "ar" ? "en" : "ar";
-  const href = pathname.replace(/^\/(ar|en)(?=\/|$)/, `/${other}`);
+  const href = pathname ? pathname.replace(/^\/(ar|en)(?=\/|$)/, `/${other}`) : `/${other}`;
   return (
     <Link
       href={href}

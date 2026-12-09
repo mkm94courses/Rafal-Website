@@ -4,6 +4,7 @@ import { KeyRound, Loader2, LogOut } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { changePassword, logout } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 
 export function ChangePasswordForm() {
   const { t } = useI18n();
@@ -28,14 +29,14 @@ export function ChangePasswordForm() {
   );
 }
 
-export function LogoutButton({ className }: { className?: string }) {
+export function LogoutButton({ className, buttonClassName }: { className?: string; buttonClassName?: string }) {
   const { locale, t } = useI18n();
   return (
     <form action={logout} className={className}>
       <input type="hidden" name="locale" value={locale} />
-      <Button variant="danger" type="submit" className="w-full">
-        <LogOut className="rtl-flip size-4" />
-        {t.common.logout}
+      <Button variant="danger" type="submit" className={cn("w-full", buttonClassName)} title={t.common.logout}>
+        <LogOut className="rtl-flip size-4 shrink-0" />
+        <span className="collapsed:hidden">{t.common.logout}</span>
       </Button>
     </form>
   );

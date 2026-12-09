@@ -17,10 +17,10 @@ export function AddPanel({
 }) {
   return (
     <details open={open} className={cn("group card overflow-hidden", className)}>
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 font-semibold select-none [&::-webkit-details-marker]:hidden">
-        {icon && <Plus className="size-5 text-ink-muted transition-transform duration-150 group-open:rotate-45" />}
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 py-3 font-semibold transition-colors duration-200 select-none hover:bg-volt-soft/60 [&::-webkit-details-marker]:hidden">
+        {icon && <Plus className="size-5 text-ink-muted transition-[rotate,color] duration-300 ease-[var(--ease-out-soft)] group-open:rotate-45 group-open:text-accent" />}
         <span className="flex-1">{label}</span>
-        <ChevronDown className="size-5 text-ink-muted transition-transform duration-150 group-open:rotate-180" />
+        <ChevronDown className="size-5 text-ink-muted transition-[rotate] duration-300 ease-[var(--ease-out-soft)] group-open:rotate-180" />
       </summary>
       <div className="border-t border-line p-5">{children}</div>
     </details>

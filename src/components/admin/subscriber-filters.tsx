@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import { Search } from "lucide-react";
 import { useI18n } from "@/i18n/client";
+import { Select } from "@/components/ui/select";
 
 export function SubscriberFilters() {
   const { t } = useI18n();
@@ -37,11 +38,17 @@ export function SubscriberFilters() {
             type="search"
           />
         </label>
-        <select defaultValue={params.get("sort") ?? "newest"} onChange={(e) => set("sort", e.target.value)} className="input sm:w-52">
-          <option value="newest">{t.admin.sortNewest}</option>
-          <option value="ending">{t.admin.sortEnding}</option>
-          <option value="name">{t.admin.sortName}</option>
-        </select>
+        <Select
+          aria-label={t.common.sort}
+          defaultValue={params.get("sort") ?? "newest"}
+          onChange={(v) => set("sort", v)}
+          className="sm:w-52"
+          options={[
+            { value: "newest", label: t.admin.sortNewest },
+            { value: "ending", label: t.admin.sortEnding },
+            { value: "name", label: t.admin.sortName },
+          ]}
+        />
       </div>
       <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:px-0">
         {filters.map(([v, label]) => (

@@ -10,6 +10,7 @@ import { reviewSubmission, saveChallenge, toggleChallenge } from "@/app/actions/
 import { AddPanel, F, Meta } from "@/components/admin/ui";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, PageHeader, SectionTitle, Skeleton } from "@/components/ui/misc";
+import { DateField } from "@/components/ui/date-field";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -75,7 +76,7 @@ async function Challenges({ searchParams }: { searchParams: PageProps<"/[locale]
               <input name="points" type="number" min={1} defaultValue={10} dir="ltr" className="input font-mono" />
             </F>
             <F label={a.endsAt}>
-              <input name="endsAt" type="date" dir="ltr" className="input font-mono" />
+              <DateField name="endsAt" />
             </F>
           </div>
           <SubmitButton className="justify-self-start">{a.newChallenge}</SubmitButton>

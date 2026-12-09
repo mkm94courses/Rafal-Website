@@ -5,7 +5,8 @@ import { LoginForm } from "@/components/forms/login-form";
 import { LogoBadge } from "@/components/ui/logo";
 import { TopBar } from "@/components/ui/top-bar";
 import { PreviewBanner } from "@/components/ui/preview-banner";
-import { PhotoPlaceholder } from "@/components/ui/photo-placeholder";
+import { Photo } from "@/components/ui/photo";
+import { PHOTOS } from "@/lib/photos";
 import { Eyebrow } from "@/components/ui/misc";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,13 +22,20 @@ export default async function LoginPage() {
       <PreviewBanner />
       <TopBar backHref={`/${locale}`} locale={locale} />
       <main className="container-site grid min-h-[calc(100dvh-4rem)] items-center gap-12 py-10 lg:grid-cols-12">
-        <div className="hidden lg:col-span-6 lg:block">
+        <div className="intro hidden lg:col-span-6 lg:block">
           <Eyebrow>{t.landing.heroEyebrow}</Eyebrow>
           <p className="mt-4 text-[72px] font-extrabold leading-[0.95] text-steel">{t.landing.heroTitle}</p>
-          <PhotoPlaceholder label={t.landing.heroPhoto} className="mt-8 aspect-[16/10]" />
+          <Photo
+            src={PHOTOS.login.src}
+            alt={locale === "ar" ? PHOTOS.login.ar : PHOTOS.login.en}
+            intro
+            preload
+            sizes="560px"
+            className="mt-8 aspect-[16/10]"
+          />
         </div>
 
-        <div className="mx-auto w-full max-w-md lg:col-span-5 lg:col-start-8">
+        <div className="intro mx-auto w-full max-w-md lg:col-span-5 lg:col-start-8">
           <div className="rule mb-8">
             <LogoBadge />
             <h1 className="mt-6 text-[40px]">{t.auth.welcomeBack}</h1>

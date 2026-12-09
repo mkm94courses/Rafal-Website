@@ -9,6 +9,7 @@ import { AddPanel, F, Meta } from "@/components/admin/ui";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
+import { Select } from "@/components/ui/select";
 
 const CATS = ["protein", "carbs", "fat", "veg", "fruit", "dairy"] as const;
 
@@ -50,13 +51,7 @@ async function Foods() {
               <input name="nameEn" dir="ltr" className="input text-start" />
             </F>
             <F label={a.foodCategory}>
-              <select name="category" className="input">
-                {CATS.map((c) => (
-                  <option key={c} value={c}>
-                    {catLabel(c)}
-                  </option>
-                ))}
-              </select>
+              <Select name="category" defaultValue={CATS[0]} options={CATS.map((c) => ({ value: c, label: catLabel(c) }))} />
             </F>
           </div>
           <p className="mono-label text-ink-muted">{a.per100}</p>

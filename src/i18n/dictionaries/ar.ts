@@ -31,6 +31,8 @@ const ar = {
     days: "يوم",
     day: "اليوم",
     today: "اليوم",
+    clear: "مسح",
+    pickDate: "اختر التاريخ",
     yes: "نعم",
     no: "لا",
     or: "أو",
@@ -44,6 +46,8 @@ const ar = {
     choose: "اختر",
     seeAll: "عرض الكل",
     perMonth: "/ شهر",
+    collapseMenu: "تصغير القائمة",
+    expandMenu: "توسيع القائمة",
     previewMode: "وضع المعاينة — قاعدة البيانات وتسجيل الدخول غير مربوطة بعد",
   },
   nav: {
@@ -65,8 +69,7 @@ const ar = {
       { key: "stat_clients", v: "[000]+", unit: "", l: "متدرب" },
       { key: "stat_mode", v: "1:1", unit: "", l: "كل جلسة، حضوري أو أونلاين" },
     ],
-    heroPhoto: "[صورة رئيسية] الكابتن رفل يساند متدرب بالسكوات، إضاءة جانبية",
-    coachPhoto: "[صورة] بورتريه الكابتن رفل على خلفية داكنة",
+    galleryLabel: "داخل الجيم",
     coachEyebrow: "المدرب",
     coachTitle: "الكابتن رفل",
     coachBio:
@@ -320,6 +323,7 @@ const ar = {
   },
   admin: {
     panel: "لوحة الأدمن",
+    photoHint: "اتركه فارغ حتى تبقى الصورة الحالية",
     confirmDelete: "متأكد من الحذف؟ ما يمكن التراجع عنه.",
     editLabel: "تعديل",
     saved: "تم الحفظ",
@@ -393,6 +397,7 @@ const ar = {
     },
     navShort: { dashboard: "الرئيسية", subscribers: "المشتركين", courses: "الكورسات", nutrition: "التغذية" },
     goodMorning: "صباح الخير",
+    goodEvening: "مساء الخير",
     overview: "نظرة عامة على اليوم",
     cards: { active: "فعّال", expiring: "ينتهي قريباً", renewal: "طلبات تجديد", new: "جديد" },
     attention: "يحتاج انتباهك",
@@ -552,6 +557,8 @@ const ar = {
       stat_years: "سنوات الخبرة (رقم)",
       stat_clients: "عدد المتدربين (مثل 120+)",
       stat_mode: "نوع التدريب (مثل 1:1)",
+      hero_photo: "رابط صورة الواجهة",
+      coach_photo: "رابط صورة قسم الكابتن",
     },
   },
 };

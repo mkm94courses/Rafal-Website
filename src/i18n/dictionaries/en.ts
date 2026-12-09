@@ -33,6 +33,8 @@ const en: Dict = {
     days: "days",
     day: "Day",
     today: "Today",
+    clear: "Clear",
+    pickDate: "Pick a date",
     yes: "Yes",
     no: "No",
     or: "or",
@@ -46,6 +48,8 @@ const en: Dict = {
     choose: "Choose",
     seeAll: "See all",
     perMonth: "/ month",
+    collapseMenu: "Collapse menu",
+    expandMenu: "Expand menu",
     previewMode: "Preview mode — database and login are not connected yet",
   },
   nav: {
@@ -67,8 +71,7 @@ const en: Dict = {
       { key: "stat_clients", v: "[000]+", unit: "", l: "Clients trained" },
       { key: "stat_mode", v: "1:1", unit: "", l: "Every session, in person or online" },
     ],
-    heroPhoto: "[HERO PHOTO] Coach Rafal spotting a squat, hard side light",
-    coachPhoto: "[PHOTO] Coach Rafal portrait on a dark studio ground",
+    galleryLabel: "Inside the gym",
     coachEyebrow: "The coach",
     coachTitle: "Coach Rafal",
     coachBio:
@@ -317,6 +320,7 @@ const en: Dict = {
   },
   admin: {
     panel: "Admin panel",
+    photoHint: "Leave empty to keep the current photo",
     confirmDelete: "Delete this? It can't be undone.",
     editLabel: "Edit",
     saved: "Saved",
@@ -390,6 +394,7 @@ const en: Dict = {
     },
     navShort: { dashboard: "Home", subscribers: "Members", courses: "Courses", nutrition: "Diets" },
     goodMorning: "Good morning",
+    goodEvening: "Good evening",
     overview: "Today's overview",
     cards: { active: "Active", expiring: "Ending soon", renewal: "Renewals", new: "New" },
     attention: "Needs your attention",
@@ -541,6 +546,8 @@ const en: Dict = {
       stat_years: "Years of experience (number)",
       stat_clients: "Clients trained (e.g. 120+)",
       stat_mode: "Training mode (e.g. 1:1)",
+      hero_photo: "Hero photo link",
+      coach_photo: "Coach section photo link",
     },
   },
 };

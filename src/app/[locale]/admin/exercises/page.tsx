@@ -13,6 +13,8 @@ import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import type { Exercise, ExerciseCategory } from "@/generated/prisma/client";
+import { SuggestInput } from "@/components/ui/suggest-input";
+import { Select } from "@/components/ui/select";
 
 const CATS = ["GENERAL", "HOME", "INJURY", "STRETCH"] as const;
 
@@ -107,7 +109,6 @@ async function Library({ searchParams }: { searchParams: PageProps<"/[locale]/ad
 
 function ExerciseForm({ t, exercise }: { t: Dict; exercise?: Exercise }) {
   const a = t.admin;
-  const listId = exercise ? `muscles-${exercise.id}` : "muscles-new";
   return (
     <form action={saveExercise} className="grid gap-4">
       {exercise && <input type="hidden" name="id" value={exercise.id} />}
@@ -119,21 +120,10 @@ function ExerciseForm({ t, exercise }: { t: Dict; exercise?: Exercise }) {
           <input name="nameEn" defaultValue={exercise?.nameEn} dir="ltr" className="input text-start" />
         </F>
         <F label={a.muscle}>
-          <input name="muscle" required list={listId} defaultValue={exercise?.muscle} className="input" />
-          <datalist id={listId}>
-            {a.muscleGroups.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
+          <SuggestInput name="muscle" required defaultValue={exercise?.muscle} suggestions={[...a.muscleGroups]} />
         </F>
         <F label={a.category}>
-          <select name="category" defaultValue={exercise?.category ?? "GENERAL"} className="input">
-            {CATS.map((c) => (
-              <option key={c} value={c}>
-                {a.categories[c]}
-              </option>
-            ))}
-          </select>
+          <Select name="category" defaultValue={exercise?.category ?? "GENERAL"} options={CATS.map((c) => ({ value: c, label: a.categories[c] }))} />
         </F>
         <F label={a.type}>
           <input name="type" defaultValue={exercise?.type ?? ""} className="input" />

@@ -28,6 +28,8 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
+import { DateField } from "@/components/ui/date-field";
+import { Select } from "@/components/ui/select";
 
 export default function SubscriberPage({ params }: PageProps<"/[locale]/admin/subscribers/[id]">) {
   return (
@@ -158,11 +160,11 @@ async function Subscriber({ params }: { params: PageProps<"/[locale]/admin/subsc
                 <input type="hidden" name="action" value="dates" />
                 <label className="text-xs text-ink-muted">
                   {t.app.started}
-                  <input type="date" name="startDate" defaultValue={toInput(sub.startDate)} className="input mt-1 h-10 [color-scheme:dark]" />
+                  <DateField name="startDate" defaultValue={toInput(sub.startDate)} className="mt-1" buttonClassName="h-10 px-3 text-[14px]" />
                 </label>
                 <label className="text-xs text-ink-muted">
                   {t.app.ends}
-                  <input type="date" name="endDate" defaultValue={toInput(sub.endDate)} className="input mt-1 h-10 [color-scheme:dark]" />
+                  <DateField name="endDate" defaultValue={toInput(sub.endDate)} className="mt-1" buttonClassName="h-10 px-3 text-[14px]" />
                 </label>
                 <SubmitButton size="sm" variant="secondary" className="h-10">
                   {t.common.save}
@@ -356,20 +358,18 @@ function AssignBlock({
         <input type="hidden" name="profileId" value={profileId} />
         <input type="hidden" name="kind" value={kind} />
         <div className="flex gap-2">
-          <select name="sourceId" required defaultValue="" className="input h-11 flex-1">
-            <option value="" disabled>
-              {placeholder}
-            </option>
-            {options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            name="sourceId"
+            required
+            placeholder={placeholder}
+            className="min-w-0 flex-1"
+            buttonClassName="h-11"
+            options={options.map((o) => ({ value: o.id, label: o.name }))}
+          />
           <SubmitButton className="h-11 shrink-0">{assign}</SubmitButton>
         </div>
         <label className="flex min-h-11 items-center gap-2 text-[13px] text-ink-muted">
-          <input type="checkbox" name="copy" defaultChecked className="size-5 accent-[var(--ink)]" />
+          <input type="checkbox" name="copy" defaultChecked />
           {copyLabel}
         </label>
       </form>

@@ -13,6 +13,7 @@ import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
+import { Select } from "@/components/ui/select";
 
 const MEALS = ["BREAKFAST", "SNACK", "LUNCH", "DINNER"] as const;
 
@@ -207,20 +208,12 @@ async function Builder({
                     <form action={addMealItem} className="grid gap-3 pb-2 pt-2 sm:grid-cols-[1fr_8rem] sm:items-end">
                       <input type="hidden" name="mealId" value={m.id} />
                       <F label={a.pickFood}>
-                        <select name="foodSourceId" required defaultValue="" className="input">
-                          <option value="" disabled>
-                            {a.pickFood}
-                          </option>
-                          {[...foodsByCat].map(([cat, list]) => (
-                            <optgroup key={cat} label={catLabel(cat)}>
-                              {list.map((f) => (
-                                <option key={f.id} value={f.id}>
-                                  {name(f)}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        </select>
+                        <Select
+                          name="foodSourceId"
+                          required
+                          placeholder={a.pickFood}
+                          options={[...foodsByCat].flatMap(([cat, list]) => list.map((f) => ({ value: f.id, label: name(f), group: catLabel(cat) })))}
+                        />
                       </F>
                       <F label={a.grams}>
                         <input name="grams" type="number" min={1} step={5} defaultValue={100} dir="ltr" className="input font-mono" />
@@ -245,13 +238,7 @@ async function Builder({
           <input type="hidden" name="dietPlanId" value={diet.id} />
           <input type="hidden" name="option" value={option} />
           <F label={a.mealType}>
-            <select name="type" className="input">
-              {MEALS.map((m) => (
-                <option key={m} value={m}>
-                  {t.app.meals[m]}
-                </option>
-              ))}
-            </select>
+            <Select name="type" defaultValue={MEALS[0]} options={MEALS.map((m) => ({ value: m, label: t.app.meals[m] }))} />
           </F>
           <F label={a.notesLabel}>
             <input name="notes" className="input" />

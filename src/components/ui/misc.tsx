@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { cn } from "@/lib/cn";
+import { CountUp } from "@/components/motion/count-up";
 import type { LucideIcon } from "lucide-react";
 
 export function EmptyState({
@@ -67,30 +69,46 @@ export function Badge({ tone = "muted", children, className }: { tone?: Tone; ch
   return <span className={cn("mono-label inline-flex items-center gap-1.5 whitespace-nowrap", tones[tone], className)}>{children}</span>;
 }
 
-/** StatBlock — mono metric + caption. */
+/** StatBlock — mono metric + caption. With href it becomes a link card (lifts on hover). */
 export function StatTile({
   label,
   value,
   icon: Icon,
   accent,
   hint,
+  href,
+  delay,
 }: {
   label: string;
   value: React.ReactNode;
   icon?: LucideIcon;
   accent?: boolean;
   hint?: string;
+  href?: string;
+  /** Entrance stagger in ms (animate-rise). */
+  delay?: number;
 }) {
-  return (
-    <div className={cn("card p-4", accent && "border-volt")}>
+  const body = (
+    <>
       <div className="flex items-start justify-between gap-2">
         <p className="mono-label text-ink-muted">{label}</p>
-        {Icon && <Icon className={cn("size-5", accent ? "text-accent" : "text-ink-muted")} />}
+        {Icon && <Icon className={cn("size-5 transition-colors duration-200", accent ? "text-accent" : "text-ink-muted group-hover:text-accent")} />}
       </div>
       <p className="metric mt-3 text-[32px] leading-none">
-        {value}
+        {typeof value === "string" ? <CountUp value={value} /> : value}
         {hint && <span className="ms-1 text-[13px] text-ink-muted">{hint}</span>}
       </p>
+    </>
+  );
+  const cls = cn("card block p-4", accent && "border-volt", delay != null && "animate-rise");
+  const style = delay != null ? { animationDelay: `${delay}ms` } : undefined;
+  return href ? (
+    <Link href={href} className={cn(cls, "group lift press")} style={style}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls} style={style}>
+      {body}
     </div>
   );
 }
@@ -137,7 +155,7 @@ export function Skeleton({ className }: { className?: string }) {
 export function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
   return (
     <div className="rule mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
+      <div className="intro">
         <h1 className="text-[32px] font-bold md:text-[40px]">{title}</h1>
         {sub && <p className="mt-1 text-[15px] text-ink-muted">{sub}</p>}
       </div>

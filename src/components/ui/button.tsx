@@ -25,7 +25,7 @@ const sizes: Record<Size, string> = {
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", extra?: string) {
   return cn(
-    "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-sm font-bold leading-none transition-colors duration-150 disabled:pointer-events-none disabled:opacity-45",
+    "press group/btn inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-sm font-bold leading-none disabled:pointer-events-none disabled:opacity-45",
     variants[variant],
     sizes[size],
     extra,

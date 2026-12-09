@@ -7,7 +7,9 @@ import { Badge, EmptyState, Eyebrow } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { InstagramIcon, WhatsAppIcon } from "@/components/ui/brand-icons";
 import { Logo } from "@/components/ui/logo";
-import { PhotoPlaceholder } from "@/components/ui/photo-placeholder";
+import { Photo } from "@/components/ui/photo";
+import { CountUp } from "@/components/motion/count-up";
+import { PHOTOS } from "@/lib/photos";
 import { cn } from "@/lib/cn";
 
 export default async function HomePage() {
@@ -21,30 +23,34 @@ export default async function HomePage() {
   const phone = c("phone", "");
   // Hero numbers come from Settings → site content; nothing is shown until the admin fills them in.
   const stats = L.stats.map((s) => ({ ...s, value: c(s.key, "") })).filter((s) => s.value);
+  // Photos: admin override (Settings → site content) or the default women's-training set
+  const heroSrc = content.hero_photo?.en || PHOTOS.hero.src;
+  const coachSrc = content.coach_photo?.en || PHOTOS.coach.src;
+  const alt = (p: { ar: string; en: string }) => (locale === "ar" ? p.ar : p.en);
 
   return (
     <main>
       {/* ───────── Hero ───────── */}
       <section id="home" className="container-site grid gap-10 pb-16 pt-10 md:pb-24 md:pt-16 lg:grid-cols-12 lg:items-end">
-        <div className="lg:col-span-7">
+        <div className="intro lg:col-span-7">
           <Eyebrow>{L.heroEyebrow}</Eyebrow>
           <h1 className="mt-5 text-[56px] font-extrabold leading-[0.95] text-steel sm:text-[72px] lg:text-[96px]">{L.heroTitle}</h1>
           <p className="mt-6 max-w-(--container-text) text-[19px] text-ink-muted">{c("hero_sub", L.heroSub)}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a href="#plans" className={buttonClass("primary", "lg")}>
               {L.subscribeNow}
-              <ArrowRight className="rtl-flip size-5" />
+              <Nudge />
             </a>
             <Link href={`/${locale}/login`} className={buttonClass("secondary", "lg")}>
               {t.common.login}
             </Link>
           </div>
-{stats.length > 0 && (
+          {stats.length > 0 && (
             <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-ink pt-5">
               {stats.map((s) => (
                 <div key={s.key}>
                   <dt className="metric text-[28px] leading-none text-ink sm:text-[36px]" dir="ltr">
-                    {s.value}
+                    <CountUp value={s.value} />
                     {s.unit && <span className="ms-1 text-[13px] text-ink-muted">{s.unit}</span>}
                   </dt>
                   <dd className="mt-2 text-[13px] text-ink-muted">{s.l}</dd>
@@ -53,18 +59,31 @@ export default async function HomePage() {
             </dl>
           )}
         </div>
-        <PhotoPlaceholder label={L.heroPhoto} className="aspect-[4/3] lg:col-span-5 lg:aspect-[4/5]" />
+        <Photo
+          src={heroSrc}
+          alt={alt(PHOTOS.hero)}
+          preload
+          intro
+          sizes="(min-width: 1024px) 480px, 100vw"
+          className="aspect-[4/5] max-h-[70dvh] w-full lg:col-span-5 lg:max-h-none"
+        />
       </section>
 
       {/* ───────── 01 Coach ───────── */}
       <Section id="coach" index="01" eyebrow={L.coachEyebrow} title={L.coachTitle}>
         <div className="grid gap-8 md:grid-cols-12">
-          <PhotoPlaceholder label={L.coachPhoto} className="aspect-[4/3] md:col-span-5 md:aspect-square" />
-          <div className="md:col-span-7">
+          <Photo
+            src={coachSrc}
+            alt={alt(PHOTOS.coach)}
+            zoom
+            sizes="(min-width: 768px) 460px, 100vw"
+            className="aspect-[4/3] md:col-span-5 md:aspect-square"
+          />
+          <div data-reveal className="md:col-span-7">
             <p className="max-w-(--container-text) text-[19px]">{c("coach_bio", L.coachBio)}</p>
             <ul className="mt-6 divide-y divide-line border-y border-line">
-              {L.coachPoints.map((p) => (
-                <li key={p} className="flex items-center gap-3 py-4">
+              {L.coachPoints.map((p, i) => (
+                <li key={p} data-reveal style={{ "--d": `${120 + i * 70}ms` } as React.CSSProperties} className="flex items-center gap-3 py-4">
                   <Check className="size-5 shrink-0 text-accent" />
                   {p}
                 </li>
@@ -74,6 +93,25 @@ export default async function HomePage() {
         </div>
       </Section>
 
+      {/* ───────── Inside the gym: swipeable strip ───────── */}
+      <section aria-label={L.galleryLabel} className="pb-16 md:pb-24">
+        <ul className="no-scrollbar container-site flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible">
+          {PHOTOS.strip.map((p, i) => (
+            <li key={p.src} data-reveal style={{ "--d": `${i * 90}ms` } as React.CSSProperties} className="w-[72%] shrink-0 snap-start sm:w-[45%] md:w-auto">
+              <figure className="group">
+                <Photo src={p.src} alt={alt(p)} zoom sizes="(min-width: 768px) 280px, 72vw" className="aspect-[3/4]" />
+                <figcaption className="mt-3 flex items-baseline gap-2">
+                  <span className="font-mono text-[12px] text-ink-muted" dir="ltr">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="text-[15px]">{alt(p)}</span>
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {/* ───────── 02 Results (sunken band) ───────── */}
       <div className="bg-surface-sunken">
         <Section id="results" index="02" eyebrow={L.resultsEyebrow} title={L.resultsTitle}>
@@ -81,8 +119,8 @@ export default async function HomePage() {
             <EmptyState icon={MessageSquareQuote} title={L.resultsEmpty} />
           ) : (
             <div className="grid gap-4 md:grid-cols-3">
-              {testimonials.map((r) => (
-                <figure key={r.id} className="card flex flex-col p-6">
+              {testimonials.map((r, i) => (
+                <figure key={r.id} data-reveal style={{ "--d": `${i * 90}ms` } as React.CSSProperties} className="card lift flex flex-col p-6">
                   {r.beforeKg && r.afterKg ? (
                     <p className="metric text-[44px] leading-none" dir="ltr">
                       {r.afterKg - r.beforeKg > 0 ? "+" : "−"}
@@ -111,7 +149,7 @@ export default async function HomePage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-3">
             {regular.map((p, i) => (
-              <PlanCard key={p.id} plan={p} locale={locale} featured={regular.length > 1 && i === 1} cta={L.choosePlan} perMonth={t.common.perMonth} />
+              <PlanCard key={p.id} index={i} plan={p} locale={locale} featured={regular.length > 1 && i === 1} cta={L.choosePlan} perMonth={t.common.perMonth} />
             ))}
           </div>
         )}
@@ -123,8 +161,8 @@ export default async function HomePage() {
           <EmptyState icon={Sparkles} title={L.offersEmpty} />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {offers.map((p) => (
-              <PlanCard key={p.id} plan={p} locale={locale} cta={L.subscribeNow} perMonth={t.common.perMonth} offer />
+            {offers.map((p, i) => (
+              <PlanCard key={p.id} index={i} plan={p} locale={locale} cta={L.subscribeNow} perMonth={t.common.perMonth} offer />
             ))}
           </div>
         )}
@@ -132,7 +170,7 @@ export default async function HomePage() {
 
       {/* ───────── 05 Contact ───────── */}
       <Section id="contact" index="05" eyebrow={L.contactEyebrow} title={L.contactTitle}>
-        <div className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-4">
+        <div data-reveal className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-4">
           <ContactTile href={whatsapp ? `https://wa.me/${whatsapp.replace(/\D/g, "")}` : undefined} icon={<WhatsAppIcon />} label={t.common.whatsapp} value={whatsapp || "—"} />
           <ContactTile href={phone ? `tel:${phone}` : undefined} icon={<Phone className="size-5" />} label={L.phone} value={phone || "—"} />
           <ContactTile href={c("email", "") ? `mailto:${c("email", "")}` : undefined} icon={<Mail className="size-5" />} label={L.email} value={c("email", "—")} />
@@ -161,7 +199,7 @@ export default async function HomePage() {
 function Section({ id, index, eyebrow, title, children }: { id: string; index: string; eyebrow: string; title: string; children: React.ReactNode }) {
   return (
     <section id={id} className="container-site scroll-mt-20 py-16 md:py-24">
-      <header className="rule mb-8">
+      <header data-reveal className="rule mb-8">
         <Eyebrow index={index}>{eyebrow}</Eyebrow>
         <h2 className="mt-3 text-[32px] md:text-[40px]">{title}</h2>
       </header>
@@ -171,6 +209,7 @@ function Section({ id, index, eyebrow, title, children }: { id: string; index: s
 }
 
 function PlanCard({
+  index = 0,
   plan,
   locale,
   featured,
@@ -178,6 +217,7 @@ function PlanCard({
   perMonth,
   offer,
 }: {
+  index?: number;
   plan: PublicPlan;
   locale: Locale;
   featured?: boolean;
@@ -187,7 +227,7 @@ function PlanCard({
 }) {
   const features = locale === "ar" ? plan.featuresAr : plan.featuresEn;
   return (
-    <article className={cn("card flex flex-col p-6", featured && "border-ink")}>
+    <article data-reveal style={{ "--d": `${index * 90}ms` } as React.CSSProperties} className={cn("card lift flex flex-col p-6", featured && "border-ink")}>
       <div className="flex min-h-5 items-center justify-between gap-2">
         {featured && <Badge tone="ink">{locale === "ar" ? "الأكثر اختياراً" : "Most chosen"}</Badge>}
         {offer && <Badge tone="accent">{locale === "ar" ? "عرض" : "Offer"}</Badge>}
@@ -211,7 +251,7 @@ function PlanCard({
       </ul>
       <Link href={`/${locale}/subscribe?plan=${plan.slug}`} className={buttonClass(featured || offer ? "primary" : "secondary", "md", "mt-6 w-full")}>
         {cta}
-        <ArrowRight className="rtl-flip size-5" />
+        <Nudge />
       </Link>
     </article>
   );
@@ -238,6 +278,11 @@ function ContactTile({ href, icon, label, value }: { href?: string; icon: React.
   ) : (
     <div className={cls}>{inner}</div>
   );
+}
+
+/** Arrow that slides forward (in reading direction) when its button is hovered. */
+function Nudge() {
+  return <ArrowRight className="rtl-flip size-5 transition-[translate] duration-300 ease-[var(--ease-out-soft)] group-hover/btn:translate-x-1 rtl:group-hover/btn:-translate-x-1" />;
 }
 
 async function Year() {

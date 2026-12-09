@@ -378,7 +378,7 @@ export async function reviewSubmission(formData: FormData) {
 
 export async function saveSiteContent(formData: FormData) {
   if (!(await guard())) return;
-  const keys = ["hero_sub", "coach_bio", "whatsapp", "phone", "email", "instagram", "stat_years", "stat_clients", "stat_mode"];
+  const keys = ["hero_sub", "coach_bio", "whatsapp", "phone", "email", "instagram", "stat_years", "stat_clients", "stat_mode", "hero_photo", "coach_photo"];
   const published = str(formData, "mode") !== "draft";
   await db.$transaction(
     keys.map((key) =>

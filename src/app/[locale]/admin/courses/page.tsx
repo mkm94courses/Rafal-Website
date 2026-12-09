@@ -10,6 +10,7 @@ import { createCourse } from "@/app/actions/admin";
 import { AddPanel, F, Meta } from "@/components/admin/ui";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, PageHeader, SectionTitle, Skeleton } from "@/components/ui/misc";
+import { Select } from "@/components/ui/select";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -81,14 +82,7 @@ async function Courses({ searchParams }: { searchParams: PageProps<"/[locale]/ad
               <input name="name" className="input" />
             </F>
             <F label={a.startFrom}>
-              <select name="fromId" defaultValue="" className="input">
-                <option value="">—</option>
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <Select name="fromId" placeholder="—" options={[{ value: "", label: "—" }, ...courses.map((c) => ({ value: c.id, label: c.name }))]} />
             </F>
           </div>
           <F label={a.description}>

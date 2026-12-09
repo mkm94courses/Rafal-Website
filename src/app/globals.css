@@ -100,9 +100,108 @@
   --container-site: 1200px;
   --container-text: 640px;
 
-  /* motion: short and functional */
+  /* motion: short and functional; one easing family */
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
   --animate-fade: fade 160ms ease-out both;
   --animate-pulse-soft: pulse-soft 1.4s ease-in-out infinite;
+  --animate-rise: rise 700ms var(--ease-out-soft) both;
+  --animate-photo-in: photo-in 1600ms var(--ease-out-soft) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  --animate-sheet-up: sheet-up 380ms var(--ease-out-soft) both;
+  --animate-grow-y: grow-y 800ms var(--ease-out-soft) both;
+  --animate-grow-x: grow-x 900ms var(--ease-out-soft) both;
+  @keyframes grow-y {
+    from {
+      scale: 1 0;
+    }
+  }
+  @keyframes grow-x {
+    from {
+      scale: 0 1;
+    }
+  }
+  /* floating panels (dropdown / date picker / dialog) */
+  --animate-pop-down: pop-down 220ms var(--ease-out-soft) both;
+  --animate-pop-up: pop-up 220ms var(--ease-out-soft) both;
+  --animate-pop-out: pop-out 140ms ease-in both;
+  --animate-dialog-in: dialog-in 260ms var(--ease-out-soft) both;
+  --animate-cal-next: cal-next 260ms var(--ease-out-soft) both;
+  --animate-cal-prev: cal-prev 260ms var(--ease-out-soft) both;
+  @keyframes pop-down {
+    from {
+      opacity: 0;
+      translate: 0 -6px;
+      scale: 0.97;
+    }
+  }
+  @keyframes pop-up {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+      scale: 0.97;
+    }
+  }
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+      scale: 0.96;
+    }
+  }
+  @keyframes cal-next {
+    from {
+      opacity: 0;
+      translate: calc(var(--dir, 1) * 18px) 0;
+    }
+  }
+  @keyframes cal-prev {
+    from {
+      opacity: 0;
+      translate: calc(var(--dir, 1) * -18px) 0;
+    }
+  }
+  @keyframes opt-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+  @keyframes backdrop-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      translate: 0 100%;
+    }
+  }
+  @keyframes photo-in {
+    from {
+      opacity: 0;
+      scale: 1.08;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
 
   @keyframes fade {
     from {
@@ -119,7 +218,16 @@
   }
 }
 
+/* Sidebar collapsed (toggled from the logo): `collapsed:` variant + shared width */
+@custom-variant collapsed (html[data-sidebar="collapsed"] &);
+
 @layer base {
+  :root {
+    --sidebar-w: 16rem;
+  }
+  html[data-sidebar="collapsed"] {
+    --sidebar-w: 4.75rem;
+  }
   html {
     color-scheme: dark;
     background: var(--surface);
@@ -127,6 +235,11 @@
   }
   html[data-theme="light"] {
     color-scheme: light;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
   body {
     background: var(--surface);
@@ -214,6 +327,50 @@
 }
 
 @layer components {
+  /* ── Motion ──
+     [data-reveal]: hidden until scrolled into view (JS adds data-shown). Only hidden when
+     scripting is on, so content is never lost without JS. --d staggers siblings. */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    [data-reveal]:not([data-shown]) {
+      opacity: 0;
+      translate: 0 24px;
+    }
+  }
+  [data-reveal] {
+    transition:
+      opacity 700ms var(--ease-out-soft) var(--d, 0ms),
+      translate 700ms var(--ease-out-soft) var(--d, 0ms);
+  }
+  /* Hero intro: staggered rise on first paint, no JS */
+  .intro > * {
+    animation: var(--animate-rise);
+  }
+  .intro > :nth-child(2) { animation-delay: 80ms; }
+  .intro > :nth-child(3) { animation-delay: 160ms; }
+  .intro > :nth-child(4) { animation-delay: 240ms; }
+  .intro > :nth-child(5) { animation-delay: 320ms; }
+  /* Press feedback: tactile, app-like */
+  .press, .chip {
+    transition-property: color, background-color, border-color, scale, translate;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-out-soft);
+  }
+  .press:active, .chip:active {
+    scale: 0.97;
+  }
+  /* Interactive cards: hairline darkens and lifts 2px */
+  .lift {
+    transition:
+      border-color 200ms var(--ease-out-soft),
+      translate 300ms var(--ease-out-soft);
+  }
+  @media (hover: hover) {
+    .lift:hover {
+      translate: 0 -2px;
+      border-color: var(--ink);
+    }
+  }
+
   .container-site {
     @apply mx-auto w-full max-w-(--container-site) px-4 md:px-8;
   }
@@ -242,7 +399,7 @@
     @apply font-mono font-medium tracking-tight tabular-nums;
   }
   .chip {
-    @apply inline-flex min-h-11 items-center gap-2 rounded-sm border border-line-strong px-4 text-[15px] text-ink-muted transition-colors duration-150 select-none hover:border-ink hover:text-ink;
+    @apply inline-flex min-h-11 items-center gap-2 rounded-sm border border-line-strong px-4 text-[15px] text-ink-muted select-none hover:border-ink hover:text-ink;
   }
   .chip[data-active="true"] {
     @apply border-ink bg-surface-raised text-ink;
@@ -268,6 +425,253 @@
 }
 
 /* Forward arrows / chevrons mirror in RTL */
+
+/* ---------- Admin pages: one motion layer for every page ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* page blocks (header, add panel, sections) rise in one after another */
+  .admin-main > div:not([data-own-motion]) > * {
+    animation: rise 620ms var(--ease-out-soft) both;
+  }
+  /* list rows and table rows cascade in */
+  .admin-main :is(ul, ol) > li,
+  .admin-main tbody > tr {
+    animation: rise 520ms var(--ease-out-soft) both;
+    animation-delay: calc(var(--row, 0) * 40ms + 180ms);
+  }
+}
+.admin-main > div > :nth-child(2) { animation-delay: 70ms; }
+.admin-main > div > :nth-child(3) { animation-delay: 140ms; }
+.admin-main > div > :nth-child(4) { animation-delay: 210ms; }
+.admin-main > div > :nth-child(5) { animation-delay: 280ms; }
+.admin-main > div > :nth-child(n + 6) { animation-delay: 340ms; }
+.admin-main :is(li, tr):nth-child(2) { --row: 1; }
+.admin-main :is(li, tr):nth-child(3) { --row: 2; }
+.admin-main :is(li, tr):nth-child(4) { --row: 3; }
+.admin-main :is(li, tr):nth-child(5) { --row: 4; }
+.admin-main :is(li, tr):nth-child(6) { --row: 5; }
+.admin-main :is(li, tr):nth-child(7) { --row: 6; }
+.admin-main :is(li, tr):nth-child(8) { --row: 7; }
+.admin-main :is(li, tr):nth-child(n + 9) { --row: 8; }
+
+/* rows: the theme-green plate appears behind the row under the pointer and leaves with it */
+.admin-main :is(ul, ol).divide-y > li,
+.admin-main tbody > tr {
+  transition: background-color 220ms var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .admin-main :is(ul, ol).divide-y > li:hover,
+  .admin-main tbody > tr:hover {
+    background-color: color-mix(in oklab, var(--volt-soft) 75%, transparent);
+  }
+}
+/* cards that are links lift slightly and outline on hover, press on tap */
+.admin-main a.card {
+  transition:
+    translate 260ms var(--ease-out-soft),
+    border-color 200ms,
+    background-color 200ms;
+}
+@media (hover: hover) {
+  .admin-main a.card:hover {
+    translate: 0 -2px;
+    border-color: var(--line-strong);
+    background-color: color-mix(in oklab, var(--volt-soft) 45%, var(--surface-raised));
+  }
+}
+.admin-main a.card:active {
+  scale: 0.985;
+}
+
+/* ---------- Themed floating panels & native controls ---------- */
+[dir="rtl"] {
+  --dir: -1;
+}
+.floating {
+  border-radius: var(--radius-md);
+  transform-origin: top center;
+}
+.floating[data-up] {
+  transform-origin: bottom center;
+}
+.floating[data-sheet] {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-inline: 0;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.floating:not([data-sheet]) .sheet-handle {
+  display: none;
+}
+.floating[data-state="open"] {
+  animation: pop-down 220ms var(--ease-out-soft) both;
+}
+.floating[data-state="open"][data-up] {
+  animation-name: pop-up;
+}
+.floating[data-state="open"][data-sheet] {
+  animation: sheet-up 380ms var(--ease-out-soft) both;
+}
+.floating[data-state="closing"] {
+  animation: pop-out 140ms ease-in both;
+}
+.floating[data-state="closing"][data-sheet] {
+  animation: sheet-down 160ms ease-in both;
+}
+@keyframes sheet-down {
+  to {
+    translate: 0 100%;
+  }
+}
+.floating .opt {
+  animation: opt-in 260ms var(--ease-out-soft) both;
+}
+.floating[data-sheet]::backdrop,
+dialog.confirm::backdrop {
+  background: rgb(10 11 12 / 0.6);
+  animation: backdrop-in 200ms ease-out both;
+}
+.floating:not([data-sheet])::backdrop {
+  background: transparent;
+}
+
+/* Checkbox: volt square with a carbon tick (the browser's default box is gone) */
+input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  cursor: pointer;
+  transition:
+    background-color 160ms,
+    border-color 160ms;
+}
+input[type="checkbox"]::after {
+  content: "";
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--on-volt);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  scale: 0;
+  transition: scale 200ms var(--ease-out-soft);
+}
+input[type="checkbox"]:hover {
+  border-color: var(--ink);
+}
+input[type="checkbox"]:checked {
+  background: var(--volt);
+  border-color: var(--volt);
+}
+input[type="checkbox"]:checked::after {
+  scale: 1;
+}
+
+/* Number fields: no browser spin arrows */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+/* Search fields: no browser clear (x) button */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+/* Browser autofill keeps the field colours instead of its own yellow/blue */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  box-shadow: 0 0 0 1000px var(--surface-sunken) inset;
+  transition: background-color 9999s;
+}
+
+/* Scrollbars in the theme colours */
+html {
+  scrollbar-color: var(--line-strong) transparent;
+}
+.floating,
+textarea {
+  scrollbar-width: thin;
+}
+
+/* <details> panels open and close smoothly where supported */
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 340ms var(--ease-out-soft),
+    content-visibility 340ms allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  details::details-content {
+    transition: none;
+  }
+  .floating .opt {
+    animation: none;
+  }
+}
+
 [dir="rtl"] .rtl-flip {
   transform: scaleX(-1);
+}
+
+/* ── Page transitions (React <ViewTransition> in each template.tsx) ── */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page) {
+  animation: 140ms ease-in both page-out;
+}
+::view-transition-new(.page) {
+  animation: 380ms var(--ease-out-soft) 80ms both page-in;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+/* Fixed chrome stays put while content moves */
+/* Persistent chrome (site header, mobile tab bar) is pinned during page transitions:
+   its own group, no animation, so it never fades or shifts with the page snapshot. */
+::view-transition-group(site-header),
+::view-transition-group(tab-bar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(site-header),
+::view-transition-old(tab-bar) {
+  display: none;
+}
+::view-transition-new(site-header),
+::view-transition-new(tab-bar) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }

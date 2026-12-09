@@ -56,7 +56,7 @@ export function LoginForm({ whatsapp }: { whatsapp: string }) {
         </div>
         <div className="mt-2.5 flex items-center justify-between">
           <label className="flex min-h-11 items-center gap-2 text-[15px] text-ink-muted">
-            <input type="checkbox" name="keep" defaultChecked className="size-5 accent-[var(--ink)]" />
+            <input type="checkbox" name="keep" defaultChecked />
             {t.auth.keepMe}
           </label>
           <button type="button" onClick={() => setForgot(true)} className="min-h-11 text-[15px] text-ink underline underline-offset-4 hover:text-accent">

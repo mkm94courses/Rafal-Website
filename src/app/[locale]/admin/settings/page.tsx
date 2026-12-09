@@ -13,6 +13,7 @@ import { AddPanel, F, Meta } from "@/components/admin/ui";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, PageHeader, SectionTitle, Skeleton } from "@/components/ui/misc";
 import type { Plan } from "@/generated/prisma/client";
+import { Select } from "@/components/ui/select";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -33,6 +34,7 @@ export default async function SettingsPage() {
 
 const TEXT_KEYS = ["hero_sub", "coach_bio"] as const;
 const VALUE_KEYS = ["whatsapp", "phone", "email", "instagram", "stat_years", "stat_clients", "stat_mode"] as const;
+const PHOTO_KEYS = ["hero_photo", "coach_photo"] as const;
 
 async function Settings() {
   const { locale, t } = await getI18n();
@@ -105,6 +107,13 @@ async function Settings() {
             {VALUE_KEYS.map((key) => (
               <F key={key} label={a.contentKeys[key]}>
                 <input name={`${key}_ar`} defaultValue={val(key, "ar")} dir="ltr" className="input text-start font-mono" />
+              </F>
+            ))}
+          </div>
+          <div className="grid gap-4 border-t border-line pt-6 sm:grid-cols-2">
+            {PHOTO_KEYS.map((key) => (
+              <F key={key} label={a.contentKeys[key]} hint={a.photoHint}>
+                <input name={`${key}_ar`} type="url" defaultValue={val(key, "ar")} dir="ltr" placeholder="https://" className="input text-start font-mono text-[14px]" />
               </F>
             ))}
           </div>
@@ -238,16 +247,14 @@ function PlanForm({ plan, t }: { plan?: Plan; t: Dict }) {
       {plan && <input type="hidden" name="id" value={plan.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <F label={a.planKind}>
-          <select name="kind" defaultValue={plan?.kind ?? "SELF_GUIDED"} className="input">
-            {(["SELF_GUIDED", "WEEKLY_FOLLOWUP", "DAILY_FOLLOWUP"] as const).map((k) => (
-              <option key={k} value={k}>
-                {t.planKinds[k]}
-              </option>
-            ))}
-          </select>
+          <Select
+            name="kind"
+            defaultValue={plan?.kind ?? "SELF_GUIDED"}
+            options={(["SELF_GUIDED", "WEEKLY_FOLLOWUP", "DAILY_FOLLOWUP"] as const).map((k) => ({ value: k, label: t.planKinds[k] }))}
+          />
         </F>
         <label className="flex min-h-12 items-center gap-3 self-end">
-          <input type="checkbox" name="isOffer" defaultChecked={plan?.isOffer} className="size-5 accent-[var(--ink)]" />
+          <input type="checkbox" name="isOffer" defaultChecked={plan?.isOffer} />
           <span>{a.isOffer}</span>
         </label>
         <F label={a.nameAr}>

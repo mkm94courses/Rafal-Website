@@ -13,7 +13,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node --env-file=.env.local prisma/seed.mjs",
     "typecheck": "tsc --noEmit",
-    "admin:create": "node --env-file=.env.local scripts/create-admin.mjs"
+    "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
+    "demo:seed": "node --env-file=.env.local prisma/demo.mjs",
+    "demo:remove": "node --env-file=.env.local prisma/demo.mjs --remove"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -42,5 +44,9 @@
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
   }
 }

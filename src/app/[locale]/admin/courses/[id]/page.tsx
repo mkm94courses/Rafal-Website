@@ -13,6 +13,7 @@ import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
+import { Select } from "@/components/ui/select";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -155,20 +156,12 @@ async function Builder({ params }: { params: PageProps<"/[locale]/admin/courses/
                     <form action={addCourseItem} className="grid gap-4 pb-2 pt-2">
                       <input type="hidden" name="dayId" value={d.id} />
                       <F label={a.pickExercise}>
-                        <select name="exerciseId" required defaultValue="" className="input">
-                          <option value="" disabled>
-                            {a.pickExercise}
-                          </option>
-                          {[...byMuscle].map(([muscle, list]) => (
-                            <optgroup key={muscle} label={muscle}>
-                              {list.map((e) => (
-                                <option key={e.id} value={e.id}>
-                                  {exName(e)}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        </select>
+                        <Select
+                          name="exerciseId"
+                          required
+                          placeholder={a.pickExercise}
+                          options={[...byMuscle].flatMap(([muscle, list]) => list.map((e) => ({ value: e.id, label: exName(e), group: muscle })))}
+                        />
                       </F>
                       <div className="grid grid-cols-3 gap-3">
                         <F label={t.app.sets}>
@@ -203,7 +196,7 @@ async function Builder({ params }: { params: PageProps<"/[locale]/admin/courses/
             <input name="title" placeholder={a.dayTitlePh} className="input" />
           </F>
           <label className="flex min-h-12 items-center gap-3">
-            <input type="checkbox" name="isRest" className="size-5 accent-[var(--ink)]" />
+            <input type="checkbox" name="isRest" />
             {a.isRest}
           </label>
           <SubmitButton>{a.addDay}</SubmitButton>

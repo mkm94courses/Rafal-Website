@@ -3,6 +3,8 @@ import { Cairo, JetBrains_Mono, Michroma } from "next/font/google";
 import { dirOf, locales } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
+import { RevealObserver } from "@/components/motion/reveal-observer";
+import { preconnect } from "react-dom";
 import "../globals.css";
 
 // Type: Michroma (English, user's choice) · JetBrains Mono (data, brand) · Cairo (Arabic, user's choice)
@@ -35,12 +37,15 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: LayoutProps<"/[locale]">) {
   const { locale, t } = await getI18n();
+  // Open the connection to the photo host early so images start downloading sooner
+  preconnect("https://images.unsplash.com");
   return (
     <html lang={locale} dir={dirOf(locale)} data-theme="dark" className={`${michroma.variable} ${mono.variable} ${cairo.variable}`}>
       <body className="min-h-dvh">
         <I18nProvider locale={locale} t={t}>
           {children}
         </I18nProvider>
+        <RevealObserver />
       </body>
     </html>
   );
