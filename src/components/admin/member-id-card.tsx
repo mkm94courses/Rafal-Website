@@ -1,5 +1,5 @@
 import type { Locale } from "@/i18n/config";
-import { formatDate } from "@/i18n/config";
+import { formatDate, localName } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries/ar";
 import { LogoMark } from "@/components/ui/logo";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -8,7 +8,7 @@ type Props = {
   locale: Locale;
   t: Dict;
   brand: string;
-  member: { fullName: string; memberCode: number; username: string | null; createdAt: Date };
+  member: { fullName: string; fullNameEn?: string | null; memberCode: number; username: string | null; createdAt: Date };
   sub?: {
     status: "PENDING" | "PREPARING" | "ACTIVE" | "PAUSED" | "EXPIRED";
     startDate: Date | null;
@@ -47,7 +47,12 @@ export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
         <div className="mt-auto flex items-end gap-4">
           <Portrait initial={member.fullName.trim().charAt(0)} />
           <div className="min-w-0 flex-1 pb-0.5">
-            <h1 className="truncate text-[20px] leading-tight sm:text-[24px]">{member.fullName}</h1>
+            <h1 className="truncate text-[20px] leading-tight sm:text-[24px]">{localName(member.fullName, member.fullNameEn, locale)}</h1>
+            {member.fullNameEn && (
+              <p className="mt-0.5 truncate text-[13px] text-ink-muted" dir={locale === "ar" ? "ltr" : "rtl"}>
+                {locale === "ar" ? member.fullNameEn : member.fullName}
+              </p>
+            )}
             {member.username && (
               <p className="mt-1 truncate font-mono text-[12px] text-ink-muted">
                 <bdi dir="ltr">@{member.username}</bdi>

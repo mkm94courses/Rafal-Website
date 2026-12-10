@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Apple, ArrowUpRight, CalendarDays, Clock3, Dumbbell, Flame, Hourglass, Play, Scale, Trophy } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatDate, formatNumber } from "@/i18n/config";
+import { dayName, formatDate, formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { getCourseFor, getPoints, getTrainee, getWorkoutDates, subscriptionProgress } from "@/lib/data/trainee";
 import { MonthCalendar } from "@/components/app/calendar";
@@ -42,7 +42,7 @@ async function Home() {
   const prog = subscriptionProgress(sub?.startDate, sub?.endDate);
   const nextDayIndex = course?.days.length ? done.size % course.days.length : 0;
   const nextDay = course?.days[nextDayIndex];
-  const firstName = profile?.fullName.split(" ")[0] ?? t.app.trainee;
+  const firstName = profile ? localName(profile.fullName, profile.fullNameEn, locale).split(" ")[0] : t.app.trainee;
   const base = `/${locale}/app`;
 
   return (
@@ -135,8 +135,7 @@ async function Home() {
           </div>
           {nextDay ? (
             <div className="mt-2 flex flex-1 flex-col">
-              <p className="font-mono text-[12px] text-ink-muted">{fmt(t.app.dayN, { n: nextDay.order })}</p>
-              <p className="mt-1 text-[24px] font-bold">{nextDay.isRest ? t.app.restDay : nextDay.title}</p>
+              <p className="mt-1 text-[24px] font-bold">{dayName(nextDay.order, locale)}</p>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
                 {[...new Set(nextDay.items.map((i) => i.exercise.muscle))].slice(0, 4).map((mu) => (
                   <Badge key={mu}>{mu}</Badge>

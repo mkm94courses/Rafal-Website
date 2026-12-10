@@ -7,6 +7,7 @@ import { isPreview } from "@/lib/auth";
 import { STORAGE_BUCKET } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { clientIp, logSecurity, rateLimit } from "@/lib/security";
+import { answersOf } from "@/lib/months";
 import { FILE_KINDS, INTAKE_PATH, intakeSchema, type FileKind, type IntakeInput } from "@/lib/validation/intake";
 
 type Result<T> =
@@ -111,10 +112,10 @@ async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode
   try {
     const profile = await db.$transaction(async (tx) => {
       const p = await tx.profile.create({
-        data: { id: randomUUID(), fullName: d.fullName, phone: d.phone, role: "TRAINEE" },
+        data: { id: randomUUID(), fullName: d.fullName, fullNameEn: d.fullNameEn.replace(/\s+/g, " "), phone: d.phone, role: "TRAINEE" },
       });
       await tx.subscription.create({ data: { profileId: p.id, planId: plan.id, status: "PENDING" } });
-      await tx.intake.create({
+      const intake = await tx.intake.create({
         data: {
           profileId: p.id,
           gender: d.gender,
@@ -162,6 +163,8 @@ async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode
       );
       if (attachments.length) await tx.attachment.createMany({ data: attachments });
       await tx.weightEntry.create({ data: { profileId: p.id, weightKg: d.weightKg } });
+      // month 1 of the trainee's history holds the sign-up answers; its dates are set on activation
+      await tx.trainingMonth.create({ data: { profileId: p.id, number: 1, planId: plan.id, answers: answersOf(intake), answeredAt: intake.createdAt } });
       return p;
     });
     // supplement photos are not kept when the trainee answered no to supplements

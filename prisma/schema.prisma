@@ -100,6 +100,22 @@ enum ExerciseCategory {
   STRETCH
 }
 
+/// Muscles a training day targets; FULL_BODY is used on its own
+enum TargetMuscle {
+  FULL_BODY
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  FOREARMS
+  ABS
+  QUADS
+  HAMSTRINGS
+  GLUTES
+  CALVES
+}
+
 /// The three stages of a training day, in order (warm up → workout → cardio)
 enum WorkoutSection {
   WARMUP
@@ -133,6 +149,8 @@ model Profile {
   role       Role     @default(TRAINEE)
   memberCode Int      @unique @default(autoincrement())
   fullName   String
+  /// The name written in English letters (shown on English pages and PDFs)
+  fullNameEn String?
   /// Login username — set by the admin for trainees; the admin's own username is their email
   username   String?  @unique
   phone      String?  @unique
@@ -147,6 +165,7 @@ model Profile {
   workoutLogs     WorkoutLog[]
   submissions     ChallengeSubmission[]
   renewalRequests RenewalRequest[]
+  months          TrainingMonth[]
 
   courseId   String?
   course     Course?   @relation("AssignedCourse", fields: [courseId], references: [id], onDelete: SetNull)
@@ -183,6 +202,7 @@ model Plan {
 
   subscriptions   Subscription[]
   renewalRequests RenewalRequest[]
+  months          TrainingMonth[]
 }
 
 model Subscription {
@@ -210,6 +230,35 @@ model RenewalRequest {
   plan      Plan          @relation(fields: [planId], references: [id])
   status    RequestStatus @default(OPEN)
   createdAt DateTime      @default(now())
+}
+
+/// One month of a trainee's history (الشهر الأول، الثاني …): its dates, plan, the course and diet
+/// they followed, and the questionnaire as answered for that month. Opened on activation and on
+/// each renewal; the course and diet follow whatever the coach assigns during the month.
+model TrainingMonth {
+  id         String    @id @default(cuid())
+  profileId  String    @db.Uuid
+  profile    Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  /// 1, 2, 3 … in order
+  number     Int
+  startDate  DateTime?
+  endDate    DateTime?
+  planId     String?
+  plan       Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  courseId   String?
+  course     Course?   @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  /// Name kept so the history still reads after the course is deleted
+  courseName String?
+  dietPlanId String?
+  dietPlan   DietPlan? @relation(fields: [dietPlanId], references: [id], onDelete: SetNull)
+  dietName   String?
+  /// The questionnaire for this month (same fields as Intake); null until answered
+  answers    Json?
+  answeredAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([profileId, number])
 }
 
 /// Subscription questionnaire (أسئلة استمارة الاشتراك)
@@ -300,16 +349,23 @@ model Exercise {
 model Course {
   id           String   @id @default(cuid())
   name         String
+  /// English name, shown on English pages (falls back to `name`)
+  nameEn       String?
   description  String?
   isTemplate   Boolean  @default(true)
   /// When copied for one trainee
   forProfileId String?  @db.Uuid
+  /// The course this one was copied from (kept as plain id: the original may be deleted later)
+  sourceId     String?
   createdBy    String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   days     CourseDay[]
   assigned Profile[]   @relation("AssignedCourse")
+  months   TrainingMonth[]
+
+  @@index([sourceId])
 }
 
 model CourseDay {
@@ -319,6 +375,8 @@ model CourseDay {
   order     Int
   title     String
   isRest    Boolean          @default(false)
+  /// Muscles this day targets (picked by the coach); [FULL_BODY] alone for a full-body day
+  targets   TargetMuscle[]   @default([])
   /// Set columns shown in each stage's table: [warm up, workout, cardio]
   setCounts Int[]            @default([4, 4, 4])
   items     CourseExercise[]
@@ -390,6 +448,7 @@ model DietPlan {
 
   meals    DietMeal[]
   assigned Profile[]  @relation("AssignedDiet")
+  months   TrainingMonth[]
 }
 
 model DietMeal {

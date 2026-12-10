@@ -121,6 +121,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
   // ── validation: every problem names the field and says what is needed ──
   const LABEL: Record<string, string> = {
     fullName: s.fullName,
+    fullNameEn: s.fullNameEn,
     phone: t.auth.phone,
     gender: s.gender,
     age: s.age,
@@ -171,7 +172,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
     const w = (k: string, required = false): Spec => ({ k, how: "write", required });
     const c = (k: string, how: How = "choose"): Spec => ({ k, how, required: true });
     if (i === 0)
-      return [w("fullName", true), c("phone", "phone"), c("gender"), c("age", "pick"), c("weightKg", "pick"), c("heightCm", "pick"), c("activityLevel"), w("region", true), w("job", true)];
+      return [w("fullName", true), w("fullNameEn", true), c("phone", "phone"), c("gender"), c("age", "pick"), c("weightKg", "pick"), c("heightCm", "pick"), c("activityLevel"), w("region", true), w("job", true)];
     if (i === 1)
       return [
         ...["breakfastWork", "lunchWork", "dinnerWork", "breakfastOff", "lunchOff", "dinnerOff"].map((k) => w(k)),
@@ -527,6 +528,19 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                   </div>
                   <Field label={s.fullName} required error={e("fullName")}>
                     <TextInput value={data.fullName ?? ""} onChange={(e) => set("fullName", e.target.value)} autoComplete="name" error={err("fullName")} />
+                  </Field>
+                  <Field label={s.fullNameEn} required error={e("fullNameEn")} hint={err("fullNameEn") ? s.fullNameEnHint : undefined}>
+                    <TextInput
+                      dir="ltr"
+                      lang="en"
+                      placeholder={s.fullNameEnPh}
+                      value={data.fullNameEn ?? ""}
+                      onChange={(e) => set("fullNameEn", e.target.value)}
+                      autoComplete="off"
+                      autoCapitalize="words"
+                      error={err("fullNameEn")}
+                      className="text-start"
+                    />
                   </Field>
                   <Field label={t.auth.phone} required error={e("phone")} hint={err("phone") ? s.phoneInvalid : undefined}>
                     <TextInput

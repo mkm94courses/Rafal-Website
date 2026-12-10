@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, ChevronDown, Loader2, Minus, Plus, Search, Trash2, X } from "lucide-react";
 import { useI18n } from "@/i18n/client";
-import { fmt } from "@/i18n/config";
+import { dayName, fmt } from "@/i18n/config";
 import { saveCourseProgram } from "@/app/actions/admin";
-import { emptyRow, MAX_SETS, SECTION_COLORS, SECTIONS, type EditorDay, type EditorRow, type Section } from "@/lib/workout-sections";
+import { emptyRow, MAX_SETS, MUSCLES, normalizeTargets, SECTION_COLORS, SECTIONS, type EditorDay, type EditorRow, type Muscle, type Section } from "@/lib/workout-sections";
 import { cn } from "@/lib/cn";
 
 type LibExercise = { id: string; name: string; muscle: string };
@@ -20,6 +20,7 @@ const withKeys = (days: EditorDay[]): KDay[] =>
   days.map((d) => ({ ...d, key: uid(), rows: Object.fromEntries(SECTIONS.map((s) => [s, d.rows[s].map((r) => ({ ...r, key: uid() }))])) as KDay["rows"] }));
 const blankDay = (counts: [number, number, number]): KDay => ({
   key: uid(),
+  targets: [],
   setCounts: [...counts],
   rows: Object.fromEntries(SECTIONS.map((s, i) => [s, [{ ...emptyRow(counts[i]), key: uid() }]])) as KDay["rows"],
 });
@@ -47,7 +48,7 @@ export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { course
     setDays((ds) =>
       ds.map((d, i) => {
         if (i !== dayIdx) return d;
-        const copy: KDay = { ...d, setCounts: [...d.setCounts], rows: Object.fromEntries(SECTIONS.map((s) => [s, d.rows[s].map((r) => ({ ...r, values: [...r.values] }))])) as KDay["rows"] };
+        const copy: KDay = { ...d, targets: [...d.targets], setCounts: [...d.setCounts], rows: Object.fromEntries(SECTIONS.map((s) => [s, d.rows[s].map((r) => ({ ...r, values: [...r.values] }))])) as KDay["rows"] };
         fn(copy);
         return copy;
       }),
@@ -97,6 +98,14 @@ export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { course
     setPicking(null);
   }
 
+  /** Full body stands alone: picking it clears the muscles, picking a muscle clears full body. */
+  function toggleTarget(m: Muscle) {
+    edit(active, (d) => {
+      const on = d.targets.includes(m);
+      d.targets = on ? d.targets.filter((x) => x !== m) : m === "FULL_BODY" ? ["FULL_BODY"] : normalizeTargets([...d.targets.filter((x) => x !== "FULL_BODY"), m]);
+    });
+  }
+
   function addDay() {
     setDays((ds) => [...ds, blankDay(ds[0]?.setCounts ?? [4, 4, 4])]);
     setActive(days.length);
@@ -119,6 +128,7 @@ export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { course
         customMuscle: p.customMuscle,
         days: days.map((d) => ({
           id: d.id,
+          targets: d.targets,
           setCounts: d.setCounts,
           rows: SECTIONS.flatMap((s) => d.rows[s].map((r) => ({ id: r.id, section: s, exerciseId: r.exerciseId, custom: r.custom, values: r.values }))),
         })),
@@ -172,7 +182,7 @@ export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { course
               locale === "en" && "uppercase",
             )}
           >
-            <span>{fmt(p.day, { n: i + 1 })}</span>
+            <span>{dayName(i + 1, locale)}</span>
             {i > 0 && (
               <button
                 type="button"
@@ -194,6 +204,35 @@ export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { course
           <span>{p.addDay}</span>
         </button>
       </div>
+
+      {/* Target muscles of this day */}
+      <fieldset className="mb-6 grid gap-2.5">
+        <legend className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-[15px] font-semibold">{p.targets}</span>
+          <span className="text-[13px] text-ink-muted">{p.targetsHint}</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {MUSCLES.map((m) => {
+            const on = day.targets.includes(m);
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleTarget(m)}
+                className={cn(
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-sm border px-3.5 text-[14px] transition-colors duration-150",
+                  on ? "border-ink bg-ink text-ink-inverse" : "border-line-strong text-ink-muted hover:border-ink hover:text-ink",
+                  m === "FULL_BODY" && "font-semibold",
+                )}
+              >
+                {on && <Check className="size-3.5" />}
+                <span>{p.muscles[m]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
       {/* Day content: warm up → workout → cardio */}
       <div key={day.key} className="flex animate-fade flex-col gap-6">

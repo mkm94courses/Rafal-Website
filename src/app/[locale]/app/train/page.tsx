@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronLeft, ChevronRight, Dumbbell, PlayCircle, Timer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Dumbbell, PlayCircle } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt } from "@/i18n/config";
+import { dayName, fmt, localName } from "@/i18n/config";
 import { getCourseFor, getTrainee } from "@/lib/data/trainee";
 import { SetLogger } from "@/components/app/set-logger";
 import { Badge, EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { rowValues, SECTION_COLORS, SECTIONS } from "@/lib/workout-sections";
+import { normalizeTargets, rowValues, SECTION_COLORS, SECTIONS } from "@/lib/workout-sections";
 
 export default function TrainPage({ searchParams }: PageProps<"/[locale]/app/train">) {
   return (
@@ -42,7 +42,7 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
 
   return (
     <div className="pt-6 lg:pt-10">
-      <PageHeader title={t.app.program} sub={course.name} action={me?.expired ? <Badge tone="danger">{t.app.readOnly}</Badge> : undefined} />
+      <PageHeader title={t.app.program} sub={localName(course.name, course.nameEn, locale)} action={me?.expired ? <Badge tone="danger">{t.app.readOnly}</Badge> : undefined} />
 
       {/* Day tabs */}
       <div className="no-scrollbar -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
@@ -54,78 +54,87 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
               href={`${base}?day=${d.order}`}
               scroll={false}
               className={cn(
-                "flex min-w-24 shrink-0 flex-col items-center rounded-sm border px-4 py-3 transition-colors duration-150",
+                "flex min-h-12 min-w-28 shrink-0 items-center justify-center rounded-sm border px-4 py-3 text-[15px] font-semibold transition-colors duration-150",
                 active ? "border-ink bg-surface-inverse text-ink-inverse" : "border-line-strong text-ink-muted hover:border-ink hover:text-ink",
               )}
             >
-              <span className={cn("font-mono text-[11px]", active ? "text-ink-inverse-muted" : "text-ink-muted")}>{fmt(t.app.dayN, { n: d.order })}</span>
-              {(d.isRest || d.title) && <span className="mt-0.5 max-w-28 truncate text-[15px] font-semibold">{d.isRest ? t.app.restDay : d.title}</span>}
+              {dayName(d.order, locale)}
             </Link>
           );
         })}
       </div>
 
-      {current.isRest ? (
-        <EmptyState icon={Timer} title={t.app.restDay} />
-      ) : (
-        <div className="grid gap-8">
-          {SECTIONS.map((sec) => {
-            const items = current.items.filter((it) => it.section === sec);
-            if (!items.length) return null;
-            const c = SECTION_COLORS[sec];
-            return (
-              <section key={sec} className="grid gap-3">
-                {/* Stage header: same square + bar as the coach's plan */}
-                <div className="flex h-[1cm] w-full">
-                  <div className="h-full w-[1cm] shrink-0" style={{ backgroundColor: c.dark }} />
-                  <div className="flex h-full flex-1 items-center ps-4" style={{ backgroundColor: c.light }}>
-                    <h2 className="text-[17px] font-bold uppercase tracking-wide text-white">{t.admin.workoutPlan.sections[sec]}</h2>
-                  </div>
+      <div className="mb-5 grid gap-3">
+        <h2 className="text-[24px] font-bold">{dayName(current.order, locale)}</h2>
+        {current.targets.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[14px] text-ink-muted">{t.admin.workoutPlan.targets}</span>
+            {normalizeTargets(current.targets).map((m) => (
+              <Badge key={m} tone="ink">
+                {t.admin.workoutPlan.muscles[m]}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-8">
+        {SECTIONS.map((sec) => {
+          const items = current.items.filter((it) => it.section === sec);
+          if (!items.length) return null;
+          const c = SECTION_COLORS[sec];
+          return (
+            <section key={sec} className="grid gap-3">
+              {/* Stage header: same square + bar as the coach's plan */}
+              <div className="flex h-[1cm] w-full">
+                <div className="h-full w-[1cm] shrink-0" style={{ backgroundColor: c.dark }} />
+                <div className="flex h-full flex-1 items-center ps-4" style={{ backgroundColor: c.light }}>
+                  <h2 className="text-[17px] font-bold uppercase tracking-wide text-white">{t.admin.workoutPlan.sections[sec]}</h2>
                 </div>
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {items.map((it, i) => {
-                    const values = rowValues(it);
-                    return (
-                      <article key={it.id} className="card p-4 animate-fade" style={{ animationDelay: `${i * 50}ms` }}>
-                        <div className="flex items-start gap-3">
-                          <span className="metric w-10 shrink-0 text-[28px] leading-none text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
-                          <div className="min-w-0 flex-1">
-                            <h3 className="font-semibold leading-snug">{locale === "ar" ? it.exercise.nameAr : it.exercise.nameEn}</h3>
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              <Badge tone="volt">{it.exercise.muscle}</Badge>
-                              {it.exercise.type && <Badge>{it.exercise.type}</Badge>}
-                            </div>
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                {items.map((it, i) => {
+                  const values = rowValues(it);
+                  return (
+                    <article key={it.id} className="card p-4 animate-fade" style={{ animationDelay: `${i * 50}ms` }}>
+                      <div className="flex items-start gap-3">
+                        <span className="metric w-10 shrink-0 text-[28px] leading-none text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-semibold leading-snug">{localName(it.exercise.nameAr, it.exercise.nameEn, locale)}</h3>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <Badge tone="volt">{it.exercise.muscle}</Badge>
+                            {it.exercise.type && <Badge>{it.exercise.type}</Badge>}
                           </div>
-                          {it.exercise.videoUrl && (
-                            <a href={it.exercise.videoUrl} target="_blank" rel="noreferrer" className="grid size-11 place-items-center rounded-sm border border-line-strong text-ink hover:border-ink" aria-label={t.app.watchVideo}>
-                              <PlayCircle className="size-5" />
-                            </a>
-                          )}
                         </div>
-                        {/* What the coach wrote in each set */}
-                        <dl className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2 text-center">
-                          {values.map((v, k) => (
-                            <div key={k} className="overflow-hidden rounded-md bg-surface-sunken">
-                              <dt className="py-1 font-mono text-[11px] text-white" style={{ backgroundColor: c.dark }}>
-                                {fmt(t.admin.workoutPlan.setN, { n: k + 1 })}
-                              </dt>
-                              <dd className="px-1 py-2 font-bold tabular-nums" dir="auto">
-                                {v || "-"}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                        {it.notes && <p className="mt-3 rounded-sm bg-surface-sunken px-3 py-2 text-[15px] text-ink-muted">{it.notes}</p>}
-                        <SetLogger itemId={it.id} sets={values.length} reps={it.reps} targets={values} readOnly={me?.expired} />
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
+                        {it.exercise.videoUrl && (
+                          <a href={it.exercise.videoUrl} target="_blank" rel="noreferrer" className="grid size-11 place-items-center rounded-sm border border-line-strong text-ink hover:border-ink" aria-label={t.app.watchVideo}>
+                            <PlayCircle className="size-5" />
+                          </a>
+                        )}
+                      </div>
+                      {/* What the coach wrote in each set */}
+                      <dl className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2 text-center">
+                        {values.map((v, k) => (
+                          <div key={k} className="overflow-hidden rounded-md bg-surface-sunken">
+                            <dt className="py-1 font-mono text-[11px] text-white" style={{ backgroundColor: c.dark }}>
+                              {fmt(t.admin.workoutPlan.setN, { n: k + 1 })}
+                            </dt>
+                            <dd className="px-1 py-2 font-bold tabular-nums" dir="auto">
+                              {v || "-"}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {it.notes && <p className="mt-3 rounded-sm bg-surface-sunken px-3 py-2 text-[15px] text-ink-muted">{it.notes}</p>}
+                      <SetLogger itemId={it.id} sets={values.length} reps={it.reps} targets={values} readOnly={me?.expired} />
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
 
       <div className="mt-6 flex gap-3">
         {prev ? (

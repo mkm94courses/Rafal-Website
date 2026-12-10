@@ -8,8 +8,9 @@ import { assertStaff, isPreview, normalizeUsername, USERNAME_RE, usernameToEmail
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { logSecurity } from "@/lib/security";
 import { isFoodCat } from "@/lib/food-cats";
-import { MAX_SETS, SECTIONS, toEditorDays, type EditorDay } from "@/lib/workout-sections";
+import { MAX_SETS, MUSCLES, normalizeTargets, SECTIONS, toEditorDays, type EditorDay } from "@/lib/workout-sections";
 import { isSeason, LEGACY_CHRISTMAS_KEY, SEASON_KEY } from "@/lib/seasons";
+import { alignMonthEdges, openMonths, setMonthProgram, shiftMonths } from "@/lib/months";
 import type { ExerciseCategory, MealType, WorkoutSection } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
@@ -74,20 +75,33 @@ export async function subscriptionAction(formData: FormData) {
   const days = sub.plan.durationDays;
 
   if (action === "activate") {
-    await db.subscription.update({ where: { id }, data: { status: "ACTIVE", startDate: now, endDate: new Date(now.getTime() + days * DAY) } });
+    const end = new Date(now.getTime() + days * DAY);
+    await db.$transaction(async (tx) => {
+      await tx.subscription.update({ where: { id }, data: { status: "ACTIVE", startDate: now, endDate: end } });
+      await openMonths(tx, sub.profileId, sub.planId, now, end);
+    });
   } else if (action === "renew") {
     const from = sub.endDate && sub.endDate > now ? sub.endDate : now;
-    await db.subscription.update({ where: { id }, data: { status: "ACTIVE", startDate: sub.startDate ?? now, endDate: new Date(from.getTime() + days * DAY), pausedAt: null } });
-    await db.renewalRequest.updateMany({ where: { profileId: sub.profileId, status: "OPEN" }, data: { status: "DONE" } });
+    const end = new Date(from.getTime() + days * DAY);
+    await db.$transaction(async (tx) => {
+      await tx.subscription.update({ where: { id }, data: { status: "ACTIVE", startDate: sub.startDate ?? now, endDate: end, pausedAt: null } });
+      // each renewal opens the next month(s) of the trainee's history
+      await openMonths(tx, sub.profileId, sub.planId, from, end);
+      await tx.renewalRequest.updateMany({ where: { profileId: sub.profileId, status: "OPEN" }, data: { status: "DONE" } });
+    });
   } else if (action === "pause") {
     await db.subscription.update({ where: { id }, data: { status: "PAUSED", pausedAt: now } });
   } else if (action === "resume" && sub.pausedAt && sub.endDate) {
     const shift = now.getTime() - sub.pausedAt.getTime();
     await db.subscription.update({ where: { id }, data: { status: "ACTIVE", pausedAt: null, endDate: new Date(sub.endDate.getTime() + shift) } });
+    await shiftMonths(sub.profileId, sub.pausedAt, shift);
   } else if (action === "prepare") {
     await db.subscription.update({ where: { id }, data: { status: "PREPARING" } });
   } else if (action === "dates") {
-    await db.subscription.update({ where: { id }, data: { startDate: date(formData, "startDate"), endDate: date(formData, "endDate") } });
+    const startDate = date(formData, "startDate");
+    const endDate = date(formData, "endDate");
+    await db.subscription.update({ where: { id }, data: { startDate, endDate } });
+    await alignMonthEdges(sub.profileId, startDate, endDate);
   }
   refresh();
 }
@@ -98,9 +112,11 @@ async function deepCopyCourse(courseId: string, profileId: string | null) {
   const copy = await db.course.create({
     data: {
       name: src.name,
+      nameEn: src.nameEn,
       description: src.description,
       isTemplate: !profileId,
       forProfileId: profileId,
+      sourceId: src.id,
       createdBy: src.createdBy,
       days: {
         create: src.days.map((d) => ({
@@ -108,6 +124,7 @@ async function deepCopyCourse(courseId: string, profileId: string | null) {
           title: d.title,
           isRest: d.isRest,
           setCounts: d.setCounts,
+          targets: d.targets,
           items: {
             create: d.items.map((i) => ({ exerciseId: i.exerciseId, order: i.order, section: i.section, setValues: i.setValues, sets: i.sets, reps: i.reps, restSec: i.restSec, notes: i.notes })),
           },
@@ -156,10 +173,18 @@ export async function assignProgram(formData: FormData) {
   if (!sourceId) return;
   if (kind === "course") {
     const courseId = copy ? await deepCopyCourse(sourceId, profileId) : sourceId;
-    if (courseId) await db.profile.update({ where: { id: profileId }, data: { courseId } });
+    if (courseId) {
+      await db.profile.update({ where: { id: profileId }, data: { courseId } });
+      await setMonthProgram(profileId, "course", courseId);
+    }
+    // assigned from the course page: open the trainee's copy right away so it can be edited
+    if (courseId && copy && str(formData, "goto") === "builder") redirect(`/${str(formData, "locale") || "ar"}/admin/courses/${courseId}`);
   } else {
     const dietPlanId = copy ? await deepCopyDiet(sourceId, profileId) : sourceId;
-    if (dietPlanId) await db.profile.update({ where: { id: profileId }, data: { dietPlanId } });
+    if (dietPlanId) {
+      await db.profile.update({ where: { id: profileId }, data: { dietPlanId } });
+      await setMonthProgram(profileId, "diet", dietPlanId);
+    }
   }
   // once both are assigned, the subscription is ready to activate
   refresh();
@@ -250,6 +275,15 @@ export async function deleteExercise(formData: FormData) {
 
 // ───────── Courses ─────────
 
+/** The member's name in English letters (empty clears it): used on English pages and the English PDF. */
+export async function setMemberNameEn(formData: FormData) {
+  if (!(await guard())) return;
+  const nameEn = str(formData, "fullNameEn").replace(/\s+/g, " ");
+  if (nameEn && !/^[A-Za-z][A-Za-z .'-]{2,119}$/.test(nameEn)) return;
+  await db.profile.update({ where: { id: str(formData, "id") }, data: { fullNameEn: nameEn || null } });
+  refresh();
+}
+
 export async function createCourse(formData: FormData) {
   const staff = await guard();
   if (!staff) return;
@@ -260,11 +294,11 @@ export async function createCourse(formData: FormData) {
   if (fromId) {
     const copied = await deepCopyCourse(fromId, null);
     if (!copied) return;
-    await db.course.update({ where: { id: copied }, data: { name: name || undefined, createdBy: staff.fullName } });
+    await db.course.update({ where: { id: copied }, data: { name: name || undefined, nameEn: opt(formData, "nameEn") ?? undefined, createdBy: staff.fullName } });
     id = copied;
   } else {
     if (!name) return;
-    id = (await db.course.create({ data: { name, description: opt(formData, "description"), createdBy: staff.fullName } })).id;
+    id = (await db.course.create({ data: { name, nameEn: opt(formData, "nameEn"), description: opt(formData, "description"), createdBy: staff.fullName } })).id;
   }
   redirect(`/${locale}/admin/courses/${id}`);
 }
@@ -273,7 +307,7 @@ export async function updateCourse(formData: FormData) {
   if (!(await guard())) return;
   const name = str(formData, "name");
   if (!name) return;
-  await db.course.update({ where: { id: str(formData, "id") }, data: { name, description: opt(formData, "description") } });
+  await db.course.update({ where: { id: str(formData, "id") }, data: { name, nameEn: opt(formData, "nameEn"), description: opt(formData, "description") } });
   refresh();
 }
 
@@ -320,6 +354,7 @@ const programSchema = z.object({
     .array(
       z.object({
         id: z.string().max(64).optional(),
+        targets: z.array(z.enum(MUSCLES)).max(MUSCLES.length),
         setCounts: z.tuple([z.int().min(1).max(MAX_SETS), z.int().min(1).max(MAX_SETS), z.int().min(1).max(MAX_SETS)]),
         rows: z
           .array(
@@ -382,7 +417,7 @@ export async function saveCourseProgram(input: ProgramInput): Promise<ProgramRes
               return exerciseId ? [{ ...r, exerciseId }] : [];
             }),
           );
-          const dayData = { order: i + 1, setCounts: d.setCounts, isRest: rows.length === 0 };
+          const dayData = { order: i + 1, targets: normalizeTargets(d.targets), setCounts: d.setCounts, isRest: rows.length === 0 };
           const dayId = d.id && keptDays.has(d.id) ? d.id : null;
           const id = dayId
             ? (await tx.courseDay.update({ where: { id: dayId }, data: dayData, select: { id: true } })).id

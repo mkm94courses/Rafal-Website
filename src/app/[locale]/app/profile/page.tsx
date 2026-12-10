@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { FileText, Hash, Paperclip, Phone, Target } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { formatNumber } from "@/i18n/config";
+import { formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { getTrainee } from "@/lib/data/trainee";
 import { signedUrls } from "@/lib/storage";
@@ -29,7 +29,7 @@ async function Profile() {
       ])
     : [null, []];
   const urls = await signedUrls(attachments.map((a) => a.path)).catch(() => ({}) as Record<string, string>);
-  const name = me?.profile.fullName ?? t.app.trainee;
+  const name = me ? localName(me.profile.fullName, me.profile.fullNameEn, locale) : t.app.trainee;
 
   const kv = (label: string, value?: string | number | null) => (
     <div className="flex items-center justify-between gap-4 py-3 text-[15px]">

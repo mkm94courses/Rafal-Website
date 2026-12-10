@@ -26,6 +26,8 @@
   --success-soft: #173320;
   --danger: #ff8a80;
   --danger-soft: #3a1714;
+  --warn: #f2b45a;
+  --warn-soft: #3a2a10;
   --focus: #c8f03c;
   --shadow-lift: 0 18px 40px rgb(0 0 0 / 0.5);
 }
@@ -50,6 +52,8 @@
   --success-soft: #d7ead6;
   --danger: #b3261e;
   --danger-soft: #f4d9d6;
+  --warn: #8a5300;
+  --warn-soft: #f3e2bd;
   --focus: #1a1b1d;
   --shadow-lift: 0 18px 40px rgb(0 0 0 / 0.18);
 }
@@ -81,6 +85,8 @@
   --color-success-soft: var(--success-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
 
   /* type: Michroma (English) · Cairo (Arabic) · JetBrains Mono (data) */
   --font-sans: var(--font-michroma), var(--font-cairo), system-ui, sans-serif;

@@ -10,6 +10,27 @@ export function fmt(s: string, vars: Record<string, string | number>) {
   return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 }
 
+const AR_ORDINALS = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"];
+
+/** History month name: "الشهر الأول" … / "Month 1" … */
+export function monthName(n: number, locale: Locale) {
+  if (locale === "en") return `Month ${n}`;
+  const extra = ["الحادي عشر", "الثاني عشر"];
+  const word = AR_ORDINALS[n - 1] ?? extra[n - 11];
+  return word ? `الشهر ${word}` : `الشهر ${n}`;
+}
+
+/** Training day name: "اليوم الأول" … / "Day 1" … */
+export function dayName(n: number, locale: Locale) {
+  if (locale === "en") return `Day ${n}`;
+  return AR_ORDINALS[n - 1] ? `اليوم ${AR_ORDINALS[n - 1]}` : `اليوم ${n}`;
+}
+
+/** A name stored in Arabic with an optional English version: English pages use the English one when it exists. */
+export function localName(ar: string, en: string | null | undefined, locale: Locale) {
+  return locale === "en" && en?.trim() ? en.trim() : ar;
+}
+
 export function formatNumber(n: number, locale: Locale) {
   return new Intl.NumberFormat(locale === "ar" ? "ar-IQ-u-nu-latn" : "en-US").format(n);
 }

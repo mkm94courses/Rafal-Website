@@ -16,6 +16,13 @@ export const intakeSchema = z
     planSlug: z.string().min(1),
     // step 1
     fullName: z.string().trim().min(3).max(120),
+    /** The same name in English letters, for English pages and the printed plan */
+    fullNameEn: z
+      .string()
+      .trim()
+      .min(3)
+      .max(120)
+      .regex(/^[A-Za-z][A-Za-z .'-]*$/),
     phone: z
       .string()
       .transform((v) => toLatinDigits(v).replace(/\D/g, "").replace(/^964/, "0"))

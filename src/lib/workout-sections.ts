@@ -1,4 +1,4 @@
-import type { WorkoutSection } from "@/generated/prisma/client";
+import type { TargetMuscle, WorkoutSection } from "@/generated/prisma/client";
 
 /** The three stages of a training day, always in this order. */
 export const SECTIONS = ["WARMUP", "WORKOUT", "CARDIO"] as const satisfies readonly WorkoutSection[];
@@ -13,11 +13,21 @@ export const SECTION_COLORS: Record<Section, { dark: string; light: string }> = 
 
 export const MAX_SETS = 12;
 
+/** Muscles the coach can target on a day; FULL_BODY stands alone (picking it clears the rest). */
+export const MUSCLES = ["FULL_BODY", "CHEST", "BACK", "SHOULDERS", "BICEPS", "TRICEPS", "FOREARMS", "ABS", "QUADS", "HAMSTRINGS", "GLUTES", "CALVES"] as const satisfies readonly TargetMuscle[];
+export type Muscle = (typeof MUSCLES)[number];
+
+/** Keeps the list valid: no duplicates, in the fixed order, and full body never mixed with single muscles. */
+export function normalizeTargets(list: readonly Muscle[]): Muscle[] {
+  if (list.includes("FULL_BODY")) return ["FULL_BODY"];
+  return MUSCLES.filter((m) => list.includes(m));
+}
+
 export type EditorRow = { id?: string; exerciseId?: string; custom?: string; name: string; values: string[] };
-export type EditorDay = { id?: string; setCounts: [number, number, number]; rows: Record<Section, EditorRow[]> };
+export type EditorDay = { id?: string; targets: Muscle[]; setCounts: [number, number, number]; rows: Record<Section, EditorRow[]> };
 
 type DbItem = { id: string; section: Section; exerciseId: string; setValues: string[]; sets: number; reps: string; exercise: { nameAr: string; nameEn: string } };
-type DbDay = { id: string; setCounts: number[]; items: DbItem[] };
+type DbDay = { id: string; targets: Muscle[]; setCounts: number[]; items: DbItem[] };
 
 /** Set cells of a stored row; rows saved before the stages existed show their reps in every set. */
 export function rowValues(it: Pick<DbItem, "setValues" | "sets" | "reps">) {
@@ -48,7 +58,7 @@ export function toEditorDays(days: DbDay[], locale: string): EditorDay[] {
         return [sec, list.length ? list : [emptyRow(counts[i])]];
       }),
     ) as Record<Section, EditorRow[]>;
-    return { id: d.id, setCounts: counts, rows };
+    return { id: d.id, targets: normalizeTargets(d.targets), setCounts: counts, rows };
   });
 }
 

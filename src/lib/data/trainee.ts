@@ -30,9 +30,10 @@ export function subscriptionProgress(start?: Date | null, end?: Date | null) {
   return { total, elapsed, left: total - elapsed, ratio: elapsed / total };
 }
 
+/** The trainee's course with training days only (rest / empty days are left out), numbered 1…n. */
 export async function getCourseFor(courseId: string | null) {
   if (!courseId) return null;
-  return db.course.findUnique({
+  const course = await db.course.findUnique({
     where: { id: courseId },
     include: {
       days: {
@@ -41,6 +42,9 @@ export async function getCourseFor(courseId: string | null) {
       },
     },
   });
+  if (!course) return null;
+  const days = course.days.filter((d) => !d.isRest && d.items.length > 0).map((d, i) => ({ ...d, order: i + 1 }));
+  return { ...course, days };
 }
 
 export async function getDietFor(dietId: string | null) {

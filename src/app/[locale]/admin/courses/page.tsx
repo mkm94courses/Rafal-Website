@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ArrowUpRight, BookOpen } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatDate } from "@/i18n/config";
+import { fmt, formatDate, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
 import { createCourse } from "@/app/actions/admin";
@@ -55,7 +55,7 @@ async function Courses({ searchParams }: { searchParams: PageProps<"/[locale]/ad
     return (
       <Link href={`${base}/${c.id}`} className="group card flex min-h-32 flex-col justify-between gap-4 p-5 transition-colors duration-150 hover:border-ink">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="text-[20px]">{c.name}</h3>
+          <h3 className="text-[20px]">{localName(c.name, c.nameEn, locale)}</h3>
           <ArrowUpRight className="rtl-flip size-5 shrink-0 text-ink-muted group-hover:text-ink" />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -79,10 +79,13 @@ async function Courses({ searchParams }: { searchParams: PageProps<"/[locale]/ad
           <input type="hidden" name="locale" value={locale} />
           <div className="grid gap-4 sm:grid-cols-2">
             <F label={a.courseName}>
-              <input name="name" className="input" />
+              <input name="name" className="input" dir="rtl" />
+            </F>
+            <F label={a.courseNameEn}>
+              <input name="nameEn" className="input" dir="ltr" />
             </F>
             <F label={a.startFrom}>
-              <Select name="fromId" placeholder="—" options={[{ value: "", label: "—" }, ...courses.map((c) => ({ value: c.id, label: c.name }))]} />
+              <Select name="fromId" placeholder="—" options={[{ value: "", label: "—" }, ...courses.map((c) => ({ value: c.id, label: localName(c.name, c.nameEn, locale) }))]} />
             </F>
           </div>
           <F label={a.description}>

@@ -20,7 +20,8 @@ async function removeDemo() {
   await c.query(`delete from "Profile" where id::text like 'de300000-%'`);
   await c.query(`delete from "Course" where id like 'demo_%'`); // cascades days + items
   await c.query(`delete from "DietPlan" where id like 'demo_%'`); // cascades meals + items
-  await c.query(`delete from "Exercise" where id like 'demo_%'`);
+  // on re-seed demo exercises are updated in place: courses the coach made may use them
+  if (REMOVE) await c.query(`delete from "Exercise" where id like 'demo_%'`);
   await c.query(`delete from "FoodSource" where id like 'demo_%'`);
   await c.query(`delete from "Plan" where id like 'demo_%'`);
   await c.query(`delete from "Challenge" where id like 'demo_%'`); // cascades submissions
@@ -57,64 +58,127 @@ try {
     ];
     for (const p of plans) await ins("Plan", { durationDays: 30, isOffer: false, ...p });
 
-    // ── Exercises ──
+    // ── Exercises: warm-up (muscle "إحماء"), workout, cardio (muscle "كارديو") ──
     const ex = [
+      // warm-up
+      ["jacks", "قفز الجاك", "Jumping jacks", "إحماء", "warm-up"],
+      ["armcircles", "دوران الذراعين", "Arm circles", "إحماء", "warm-up"],
+      ["hipcircles", "دوران الحوض", "Hip circles", "إحماء", "warm-up"],
+      ["legswings", "مرجحة الرجل", "Leg swings", "إحماء", "warm-up"],
+      ["bwsquat", "سكوات بوزن الجسم", "Bodyweight squat", "إحماء", "warm-up"],
+      ["bandpull", "فتح المطاط للخلف", "Band pull-apart", "إحماء", "warm-up"],
+      ["monster", "مشي جانبي بالمطاط", "Banded lateral walk", "إحماء", "warm-up"],
+      ["inchworm", "مشي الدودة", "Inchworm", "إحماء", "warm-up"],
+      ["worldstretch", "إطالة متحركة شاملة", "World's greatest stretch", "إحماء", "warm-up"],
+      // workout — lower body
       ["squat", "سكوات بالبار", "Barbell squat", "أرجل", "compound"],
-      ["hipthrust", "هيب ثرست", "Hip thrust", "أرجل", "compound"],
+      ["hipthrust", "هيب ثرست", "Hip thrust", "أرداف", "compound"],
       ["rdl", "رومانيان ديدلفت", "Romanian deadlift", "أرجل", "compound"],
       ["lunge", "لانجز بالدمبل", "Dumbbell lunges", "أرجل", "compound"],
+      ["bulgarian", "بلغاري سبلت سكوات", "Bulgarian split squat", "أرجل", "compound"],
       ["legpress", "ليغ برس", "Leg press", "أرجل", "compound"],
-      ["abductor", "أبدكتر جهاز", "Hip abductor machine", "أرجل", "isolation"],
+      ["stepup", "صعود على البوكس", "Box step-up", "أرداف", "compound"],
+      ["legcurl", "ليغ كيرل جهاز", "Lying leg curl", "أرجل", "isolation"],
+      ["legext", "ليغ إكستنشن", "Leg extension", "أرجل", "isolation"],
+      ["kickback", "ركلة خلفية بالكيبل", "Cable glute kickback", "أرداف", "isolation"],
+      ["abductor", "أبدكتر جهاز", "Hip abductor machine", "أرداف", "isolation"],
+      // workout — upper body
       ["latpull", "سحب أمامي", "Lat pulldown", "ظهر", "compound"],
       ["row", "سحب أرضي بالكيبل", "Seated cable row", "ظهر", "compound"],
+      ["dbrow", "سحب دمبل بيد واحدة", "One-arm dumbbell row", "ظهر", "compound"],
+      ["facepull", "فيس بول", "Face pull", "أكتاف", "isolation"],
       ["chestpress", "ضغط صدر جهاز", "Machine chest press", "صدر", "compound"],
+      ["inclinedb", "ضغط دمبل مائل", "Incline dumbbell press", "صدر", "compound"],
+      ["pushup", "ضغط", "Push-up", "صدر", "compound"],
       ["shoulderpress", "ضغط أكتاف دمبل", "Dumbbell shoulder press", "أكتاف", "compound"],
       ["lateral", "رفرفة جانبية", "Lateral raise", "أكتاف", "isolation"],
       ["curl", "بايسبس دمبل", "Dumbbell curl", "بايسبس", "isolation"],
+      ["hammer", "هامر كيرل", "Hammer curl", "بايسبس", "isolation"],
       ["pushdown", "ترايسبس كيبل", "Cable pushdown", "ترايسبس", "isolation"],
+      // workout — core
       ["plank", "بلانك", "Plank", "بطن", "core"],
       ["crunch", "كرانش", "Crunch", "بطن", "core"],
+      ["legraise", "رفع الرجلين", "Leg raise", "بطن", "core"],
+      ["russian", "لف روسي", "Russian twist", "بطن", "core"],
+      // cardio
       ["treadmill", "مشي مائل على التريدمل", "Incline treadmill walk", "كارديو", "cardio"],
-      ["glutebridge", "جسر الأرداف (منزلي)", "Glute bridge (home)", "أرجل", "home", "HOME"],
+      ["bike", "دراجة ثابتة", "Stationary bike", "كارديو", "cardio"],
+      ["elliptical", "جهاز الإليبتكال", "Elliptical", "كارديو", "cardio"],
+      ["rower", "جهاز التجديف", "Rowing machine", "كارديو", "cardio"],
+      ["stairs", "جهاز الدرج", "Stair climber", "كارديو", "cardio"],
+      ["jumprope", "نط الحبل", "Jump rope", "كارديو", "cardio"],
+      ["hiit", "ركض متقطع (HIIT)", "HIIT intervals", "كارديو", "cardio"],
+      ["burpee", "بيربي", "Burpees", "كارديو", "cardio"],
+      ["mountain", "متسلق الجبل", "Mountain climbers", "كارديو", "cardio"],
+      // home / stretch / rehab
+      ["glutebridge", "جسر الأرداف (منزلي)", "Glute bridge (home)", "أرداف", "home", "HOME"],
       ["catcow", "تمرين القطة والبقرة", "Cat–cow stretch", "ظهر", "stretch", "STRETCH"],
       ["kneeband", "تقوية الركبة بالمطاط", "Banded knee strengthening", "أرجل", "rehab", "INJURY"],
     ];
     for (const [k, ar, en, muscle, type, category = "GENERAL"] of ex)
-      await ins("Exercise", { id: `demo_ex_${k}`, nameAr: ar, nameEn: en, muscle, type, category });
+      await c.query(
+        `insert into "Exercise" (id, "nameAr", "nameEn", muscle, type, category) values ($1, $2, $3, $4, $5, $6)
+         on conflict (id) do update set "nameAr" = excluded."nameAr", "nameEn" = excluded."nameEn", muscle = excluded.muscle, type = excluded.type, category = excluded.category`,
+        [`demo_ex_${k}`, ar, en, muscle, type, category],
+      );
 
-    // ── Courses ──
+    // ── Courses: training days only (Day 1…4), each day = warm-up → workout → cardio ──
+    // a row is "exercise:set1,set2,…" — what the coach writes in each set cell
     const courses = [
-      { id: "demo_course_sculpt", name: "نحت الجسم — 4 أيام", description: "تركيز على الأرداف والأرجل مع يوم علوي ويوم كارديو",
+      { id: "demo_course_sculpt", name: "نحت الجسم — 4 أيام", description: "أرجل وأرداف، جزء علوي، أرداف وخلفية، وأكتاف وذراعين وبطن",
         days: [
-          ["أرجل وأرداف", ["squat:4:8-10", "hipthrust:4:10-12", "rdl:3:10", "abductor:3:15"]],
-          ["الجزء العلوي", ["latpull:3:10-12", "row:3:12", "chestpress:3:10", "lateral:3:15"]],
-          [null],
-          ["أرداف وكارديو", ["hipthrust:4:12", "lunge:3:12", "legpress:3:15", "treadmill:1:20 د"]],
-          ["أكتاف وذراعين وبطن", ["shoulderpress:3:10", "curl:3:12", "pushdown:3:12", "plank:3:45 ث", "crunch:3:20"]],
+          { WARMUP: ["jacks:30 ث,30 ث", "legswings:15,15", "bwsquat:15,15"],
+            WORKOUT: ["squat:12,10,10,8", "hipthrust:12,12,10,10", "rdl:12,10,10", "bulgarian:10,10,10", "abductor:20,15,15"],
+            CARDIO: ["treadmill:15 د", "stairs:10 د"] },
+          { WARMUP: ["armcircles:20,20", "bandpull:15,15", "inchworm:8,8"],
+            WORKOUT: ["latpull:12,12,10,10", "dbrow:12,10,10", "chestpress:12,10,10", "shoulderpress:12,10,10", "lateral:15,15,12", "facepull:15,15,15"],
+            CARDIO: ["rower:10 د", "bike:10 د"] },
+          { WARMUP: ["hipcircles:10,10", "monster:15,15", "glutebridge:15,15"],
+            WORKOUT: ["hipthrust:15,12,12,10", "legpress:15,12,12", "legcurl:15,12,12", "kickback:15,15,12", "stepup:12,12,12", "legext:15,15,12"],
+            CARDIO: ["hiit:30 ث × 8", "elliptical:12 د"] },
+          { WARMUP: ["jacks:45 ث,45 ث", "worldstretch:6,6", "armcircles:20,20"],
+            WORKOUT: ["shoulderpress:12,10,10", "curl:12,12,10", "hammer:12,12,10", "pushdown:15,12,12", "pushup:10,10,10", "plank:45 ث,45 ث,45 ث", "russian:20,20,20", "legraise:15,15,15"],
+            CARDIO: ["jumprope:2 د,2 د,2 د", "mountain:30 ث,30 ث,30 ث", "treadmill:10 د"] },
         ] },
-      { id: "demo_course_home", name: "تمارين منزلية للمبتدئات", description: "بدون أجهزة، 3 أيام بالأسبوع",
+      { id: "demo_course_home", name: "تمارين منزلية للمبتدئات", description: "بدون أجهزة، 4 أيام",
         days: [
-          ["جسم كامل 1", ["glutebridge:3:15", "plank:3:30 ث", "catcow:2:10"]],
-          [null],
-          ["جسم كامل 2", ["glutebridge:4:12", "crunch:3:15", "kneeband:3:12"]],
+          { WARMUP: ["jacks:30 ث,30 ث", "hipcircles:10,10"],
+            WORKOUT: ["bwsquat:15,15,15", "glutebridge:15,15,15", "pushup:8,8,8", "plank:30 ث,30 ث,30 ث"],
+            CARDIO: ["burpee:8,8,8", "mountain:30 ث,30 ث"] },
+          { WARMUP: ["armcircles:20,20", "catcow:10,10"],
+            WORKOUT: ["crunch:15,15,15", "legraise:12,12,12", "russian:16,16,16", "kneeband:12,12,12"],
+            CARDIO: ["jumprope:1 د,1 د,1 د"] },
+          { WARMUP: ["inchworm:6,6", "legswings:12,12"],
+            WORKOUT: ["bulgarian:10,10,10", "glutebridge:20,20,20", "pushup:10,10,10", "plank:40 ث,40 ث,40 ث"],
+            CARDIO: ["hiit:20 ث × 6"] },
+          { WARMUP: ["jacks:45 ث,45 ث", "worldstretch:5,5"],
+            WORKOUT: ["bwsquat:20,20,20", "kneeband:15,15,15", "crunch:20,20,20", "legraise:15,15,15"],
+            CARDIO: ["burpee:10,10,10", "mountain:40 ث,40 ث"] },
         ] },
     ];
+    const SECTIONS = ["WARMUP", "WORKOUT", "CARDIO"];
     const courseItems = [];
     for (const co of courses) {
       await ins("Course", { id: co.id, name: co.name, description: co.description, isTemplate: true, updatedAt: now });
-      let order = 1;
-      for (const [title, items] of co.days) {
+      for (const [di, dayRows] of co.days.entries()) {
+        const order = di + 1;
         const dayId = `${co.id}_d${order}`;
-        await ins("CourseDay", { id: dayId, courseId: co.id, order, title: title ?? "راحة", isRest: !title });
+        const parsed = SECTIONS.map((sec) => (dayRows[sec] ?? []).map((r) => {
+          const [k, v] = r.split(":");
+          return { sec, k, values: v.split(",") };
+        }));
+        const setCounts = parsed.map((rows) => Math.max(1, ...rows.map((r) => r.values.length)));
+        await ins("CourseDay", { id: dayId, courseId: co.id, order, title: "", isRest: false, setCounts });
         let i = 1;
-        for (const it of items ?? []) {
-          const [k, sets, reps] = it.split(":");
+        for (const { sec, k, values } of parsed.flat()) {
           const id = `${dayId}_${i}`;
-          await ins("CourseExercise", { id, dayId, exerciseId: `demo_ex_${k}`, order: i, sets: +sets, reps, restSec: 60 + (i % 2) * 30 });
-          courseItems.push(id);
+          await ins("CourseExercise", {
+            id, dayId, exerciseId: `demo_ex_${k}`, order: i, section: sec, setValues: values,
+            sets: values.length, reps: values[0], restSec: sec === "WARMUP" ? 30 : sec === "CARDIO" ? 60 : 75 + (i % 2) * 15,
+          });
+          if (sec === "WORKOUT") courseItems.push(id);
           i++;
         }
-        order++;
       }
     }
 
@@ -202,8 +266,7 @@ try {
         pausedAt: status === "PAUSED" ? ago(3) : null,
       });
       if (renewal) await ins("RenewalRequest", { id: `demo_ren_${n}`, profileId: id, planId: `demo_plan_${plan}`, status: "OPEN", createdAt: ago(1) });
-      await ins("Intake", {
-        id: `demo_intake_${n}`, profileId: id, updatedAt: now,
+      const answers = {
         gender: "FEMALE", age: 22 + ((n * 7) % 18), weightKg: startKg, heightCm: 155 + ((n * 3) % 15),
         activityLevel: ["LIGHT", "MODERATE", "SEDENTARY"][n % 3], region: ["بغداد — المنصور", "بغداد — زيونة", "البصرة", "أربيل", "النجف"][n % 5],
         job: ["موظفة", "طالبة جامعية", "ربة منزل", "معلمة"][n % 4],
@@ -212,7 +275,37 @@ try {
         targetWeightKg: Math.round(startKg * 0.88), goals: n % 4 === 0 ? ["FITNESS"] : ["FAT_LOSS"],
         coffeeRate: ["ONE", "TWO", "ZERO"][n % 3], meatPreferences: [["CHICKEN", "MIXED", "FISH"][n % 3]], canBuySupplements: n % 2 === 0,
         injuries: n === 6 ? "ألم خفيف بالركبة اليمنى" : null,
-      });
+      };
+      const signedUp = ago(Math.max(startedAgo, 1) + 1);
+      await ins("Intake", { id: `demo_intake_${n}`, profileId: id, updatedAt: now, createdAt: signedUp, ...answers });
+      // history months: 30-day slices of the subscription; month 1 carries the sign-up answers and
+      // each later month that has started carries that month's answers (new weight, sometimes more days)
+      const json = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([, v]) => v != null)));
+      const program = {
+        courseId: course ? `demo_course_${course}` : null,
+        courseName: course === "home" ? "تمارين منزلية للمبتدئات" : course ? "نحت الجسم — 4 أيام" : null,
+        dietPlanId: diet ? `demo_diet_${diet}` : null,
+        dietName: diet === "cut" ? "تنشيف — 1400 سعرة" : diet ? "شد وتقوية — 1800 سعرة" : null,
+      };
+      const start = endsIn == null ? null : ago(startedAgo);
+      const end = endsIn == null ? null : ahead(endsIn);
+      const slices = start ? Math.max(1, Math.round((end - start) / day / 30)) : 1;
+      for (let k = 0; k < slices; k++) {
+        const mStart = start ? new Date(start.getTime() + k * 30 * day) : null;
+        const mEnd = !start ? null : k === slices - 1 ? end : new Date(start.getTime() + (k + 1) * 30 * day);
+        const begun = mStart && mStart <= now;
+        // the weight they report at the start of month k, on the straight line from start to now
+        const kg = +(startKg - (startKg - nowKg) * Math.min(1, (k * 30) / Math.max(startedAgo, 1))).toFixed(1);
+        const monthAnswers =
+          k === 0 ? answers : begun ? { ...answers, weightKg: kg, trainingDays: Math.min(6, answers.trainingDays + (n % 2)), injuries: k === 1 && n === 4 ? "شد عضلي بأسفل الظهر" : answers.injuries } : null;
+        await ins("TrainingMonth", {
+          id: `demo_month_${n}_${k + 1}`, profileId: id, number: k + 1, planId: `demo_plan_${plan}`,
+          startDate: mStart, endDate: mEnd, ...program,
+          answers: monthAnswers ? json(monthAnswers) : null,
+          answeredAt: monthAnswers ? (k === 0 ? signedUp : mStart) : null,
+          createdAt: signedUp, updatedAt: now,
+        });
+      }
       // weight trend: one entry a week from start to now
       if (startedAgo > 0) {
         const weeks = Math.max(1, Math.floor(startedAgo / 7));
