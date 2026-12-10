@@ -7,6 +7,7 @@ import { getTrainee } from "@/lib/data/trainee";
 import { signedUrls } from "@/lib/storage";
 import { ChangePasswordForm, LogoutButton } from "@/components/app/account-forms";
 import { LangSwitch } from "@/components/ui/lang-switch";
+import { WebsiteLink } from "@/components/ui/website-link";
 import { Badge, SectionTitle, Skeleton } from "@/components/ui/misc";
 
 export default function ProfilePage() {
@@ -130,6 +131,7 @@ async function Profile() {
       <section className="card p-5">
         <SectionTitle title={t.app.account} action={<LangSwitch />} />
         <ChangePasswordForm />
+        <WebsiteLink className="mt-5 border-y border-line" />
         <LogoutButton className="mt-5" />
       </section>
     </div>

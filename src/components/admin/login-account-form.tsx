@@ -34,7 +34,7 @@ export function LoginAccountForm({
 
   return (
     <div className="grid gap-4">
-      {!username && <p className="border-s-2 border-ink ps-3 text-[15px] text-ink-muted">{L.none}</p>}
+      {!username && <p className="rounded-sm bg-surface-sunken px-3 py-2 text-[15px] text-ink-muted">{L.none}</p>}
       <form action={action} className="grid gap-4">
         <input type="hidden" name="profileId" value={profileId} />
         <div>

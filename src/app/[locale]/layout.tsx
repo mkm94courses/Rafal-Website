@@ -4,6 +4,7 @@ import { dirOf, locales } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
 import { RevealObserver } from "@/components/motion/reveal-observer";
+import { PageLoader } from "@/components/motion/page-loader";
 import { preconnect } from "react-dom";
 import "../globals.css";
 
@@ -46,6 +47,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
           {children}
         </I18nProvider>
         <RevealObserver />
+        <PageLoader name={t.brand.name} label={t.common.loading.replace(/…$/, "")} />
       </body>
     </html>
   );

@@ -18,12 +18,23 @@ export function RevealObserver() {
       { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
     );
     const scan = (root: ParentNode) => root.querySelectorAll("[data-reveal]:not([data-shown])").forEach((el) => io.observe(el));
-    scan(document);
     const mo = new MutationObserver((muts) => {
       for (const m of muts) m.addedNodes.forEach((n) => n instanceof Element && (n.matches("[data-reveal]") ? io.observe(n) : scan(n)));
     });
-    mo.observe(document.body, { childList: true, subtree: true });
+    // Start once the page has loaded and settled: marking elements before React has hydrated them
+    // would make the server HTML and the DOM disagree (hydration warning).
+    let raf = 0;
+    const start = () => {
+      raf = requestAnimationFrame(() => {
+        scan(document);
+        mo.observe(document.body, { childList: true, subtree: true });
+      });
+    };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
     return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("load", start);
       io.disconnect();
       mo.disconnect();
     };

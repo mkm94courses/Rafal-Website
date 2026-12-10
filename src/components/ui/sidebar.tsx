@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { Logo } from "@/components/ui/logo";
 import { LangSwitch } from "@/components/ui/lang-switch";
+import { WebsiteLink } from "@/components/ui/website-link";
 import { HoverHighlight } from "@/components/motion/hover-highlight";
 import { useSidebar } from "@/components/ui/use-sidebar";
 import { cn } from "@/lib/cn";
@@ -54,13 +55,7 @@ export function Sidebar({ items, sub, footer }: { items: SidebarItem[]; sub?: st
                 it.active ? "font-semibold text-ink" : "text-ink-muted hover:text-ink",
               )}
             >
-              <span
-                className={cn(
-                  "absolute inset-y-2.5 start-0 w-0.5 origin-center bg-volt transition-transform duration-300",
-                  it.active ? "scale-y-100" : "scale-y-0",
-                )}
-              />
-              <Icon className="size-5 shrink-0" />
+              <Icon className={cn("size-5 shrink-0 transition-colors duration-200", it.active && "text-accent")} />
               <span className="transition-opacity duration-200 collapsed:opacity-0">{it.label}</span>
             </Link>
           );
@@ -68,6 +63,7 @@ export function Sidebar({ items, sub, footer }: { items: SidebarItem[]; sub?: st
       </HoverHighlight>
 
       <div className="mx-3 mt-auto grid gap-2 pt-4">
+        <WebsiteLink variant="sidebar" />
         <LangSwitch className="w-full justify-start gap-3 whitespace-nowrap ps-4 pe-0 [&>svg]:shrink-0 collapsed:[&>span]:opacity-0 [&>span]:transition-opacity" />
         {footer}
       </div>

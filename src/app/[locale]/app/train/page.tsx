@@ -97,7 +97,7 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
                   </div>
                 ))}
               </dl>
-              {it.notes && <p className="mt-3 border-s-2 border-line-strong ps-3 text-[15px] text-ink-muted">{it.notes}</p>}
+              {it.notes && <p className="mt-3 rounded-sm bg-surface-sunken px-3 py-2 text-[15px] text-ink-muted">{it.notes}</p>}
               <SetLogger itemId={it.id} sets={it.sets} reps={it.reps} readOnly={me?.expired} />
             </article>
           ))}

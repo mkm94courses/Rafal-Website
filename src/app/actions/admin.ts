@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertStaff, isPreview, normalizeUsername, USERNAME_RE, usernameToEmail } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { isFoodCat } from "@/lib/food-cats";
 import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
@@ -87,9 +88,13 @@ async function deepCopyDiet(dietId: string, profileId: string) {
       forProfileId: profileId,
       calories: src.calories,
       proteinG: src.proteinG,
+      carbsG: src.carbsG,
+      fatG: src.fatG,
+      optionsCount: src.optionsCount,
       meals: {
         create: src.meals.map((m) => ({
           option: m.option,
+          name: m.name,
           type: m.type,
           order: m.order,
           notes: m.notes,
@@ -279,18 +284,46 @@ export async function saveFood(formData: FormData) {
   refresh();
 }
 
+export async function updateFood(formData: FormData) {
+  if (!(await guard())) return;
+  const id = str(formData, "id");
+  const nameAr = str(formData, "nameAr");
+  if (!id || !nameAr) return;
+  const category = str(formData, "category");
+  await db.foodSource
+    .update({
+      where: { id },
+      data: { nameAr, nameEn: str(formData, "nameEn") || nameAr, ...(isFoodCat(category) ? { category } : {}) },
+    })
+    .catch(() => {});
+  refresh();
+}
+
 export async function deleteFood(formData: FormData) {
   if (!(await guard())) return;
   await db.foodSource.delete({ where: { id: str(formData, "id") } }).catch(() => {});
   refresh();
 }
 
+/** The plan's own figures, typed by the coach (never computed from the food items). */
+const planNumbers = (f: FormData) => ({
+  calories: int(f, "calories") || null,
+  proteinG: int(f, "proteinG") || null,
+  carbsG: int(f, "carbsG") || null,
+  fatG: int(f, "fatG") || null,
+});
+
 export async function createDiet(formData: FormData) {
   if (!(await guard())) return;
   const name = str(formData, "name");
   if (!name) return;
   const plan = await db.dietPlan.create({
-    data: { name, description: opt(formData, "description"), calories: int(formData, "calories") || null, proteinG: int(formData, "proteinG") || null },
+    data: {
+      name,
+      description: opt(formData, "description"),
+      ...planNumbers(formData),
+      optionsCount: clampOptions(int(formData, "optionsCount", 2)),
+    },
   });
   redirect(`/${str(formData, "locale") || "ar"}/admin/nutrition/${plan.id}`);
 }
@@ -301,17 +334,43 @@ export async function updateDiet(formData: FormData) {
   if (!name) return;
   await db.dietPlan.update({
     where: { id: str(formData, "id") },
-    data: { name, description: opt(formData, "description"), calories: int(formData, "calories") || null, proteinG: int(formData, "proteinG") || null },
+    data: { name, description: opt(formData, "description"), ...planNumbers(formData) },
   });
   refresh();
 }
 
+const MAX_OPTIONS = 6;
+const clampOptions = (n: number) => Math.min(MAX_OPTIONS, Math.max(1, Math.round(n) || 1));
+const MEAL_KEYS = ["BREAKFAST", "SNACK", "LUNCH", "DINNER"] as const;
+
 export async function addMeal(formData: FormData) {
   if (!(await guard())) return;
   const dietPlanId = str(formData, "dietPlanId");
-  const option = int(formData, "option", 1);
+  const name = str(formData, "name").slice(0, 60);
+  if (!dietPlanId || !name) return;
+  const plan = await db.dietPlan.findUnique({ where: { id: dietPlanId }, select: { optionsCount: true } });
+  if (!plan) return;
+  const option = Math.min(plan.optionsCount, Math.max(1, int(formData, "option", 1)));
+  const type = str(formData, "type");
   const count = await db.dietMeal.count({ where: { dietPlanId, option } });
-  await db.dietMeal.create({ data: { dietPlanId, option, type: (str(formData, "type") || "BREAKFAST") as MealType, order: count + 1, notes: opt(formData, "notes") } });
+  await db.dietMeal.create({
+    data: {
+      dietPlanId,
+      option,
+      name,
+      ...(MEAL_KEYS.includes(type as MealType & (typeof MEAL_KEYS)[number]) ? { type: type as MealType } : {}),
+      order: count + 1,
+      notes: opt(formData, "notes"),
+    },
+  });
+  refresh();
+}
+
+export async function updateMeal(formData: FormData) {
+  if (!(await guard())) return;
+  const name = str(formData, "name").slice(0, 60);
+  if (!name) return;
+  await db.dietMeal.update({ where: { id: str(formData, "id") }, data: { name, notes: opt(formData, "notes") } }).catch(() => {});
   refresh();
 }
 
@@ -319,6 +378,31 @@ export async function deleteMeal(formData: FormData) {
   if (!(await guard())) return;
   await db.dietMeal.delete({ where: { id: str(formData, "id") } });
   refresh();
+}
+
+/** Adds one more option (alternative day) to a plan. */
+export async function addDietOption(formData: FormData) {
+  if (!(await guard())) return;
+  const id = str(formData, "id");
+  const plan = await db.dietPlan.findUnique({ where: { id }, select: { optionsCount: true } });
+  if (!plan || plan.optionsCount >= MAX_OPTIONS) return;
+  await db.dietPlan.update({ where: { id }, data: { optionsCount: plan.optionsCount + 1 } });
+  redirect(`/${str(formData, "locale") || "ar"}/admin/nutrition/${id}?opt=${plan.optionsCount + 1}`);
+}
+
+/** Removes an option with its meals; later options move down one number. */
+export async function deleteDietOption(formData: FormData) {
+  if (!(await guard())) return;
+  const id = str(formData, "id");
+  const option = int(formData, "option");
+  const plan = await db.dietPlan.findUnique({ where: { id }, select: { optionsCount: true } });
+  if (!plan || plan.optionsCount <= 1 || option < 1 || option > plan.optionsCount) return;
+  await db.$transaction([
+    db.dietMeal.deleteMany({ where: { dietPlanId: id, option } }),
+    db.dietMeal.updateMany({ where: { dietPlanId: id, option: { gt: option } }, data: { option: { decrement: 1 } } }),
+    db.dietPlan.update({ where: { id }, data: { optionsCount: plan.optionsCount - 1 } }),
+  ]);
+  redirect(`/${str(formData, "locale") || "ar"}/admin/nutrition/${id}?opt=${Math.max(1, option - 1)}`);
 }
 
 export async function addMealItem(formData: FormData) {

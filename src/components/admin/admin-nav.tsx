@@ -3,23 +3,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import {
-  Apple,
   BookOpen,
-  ChartPie,
+  ChartColumnIncreasing,
   ChevronRight,
   Dumbbell,
   Ellipsis,
   LayoutDashboard,
   Salad,
   Settings,
-  Trophy,
+  Target,
   Users,
+  Wheat,
   X,
 } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { Sidebar } from "@/components/ui/sidebar";
 import { LangSwitch } from "@/components/ui/lang-switch";
 import { LogoutButton } from "@/components/app/account-forms";
+import { WebsiteLink } from "@/components/ui/website-link";
 import { cn } from "@/lib/cn";
 
 const all = [
@@ -28,9 +29,9 @@ const all = [
   { key: "courses", href: "/courses", icon: BookOpen },
   { key: "exercises", href: "/exercises", icon: Dumbbell },
   { key: "nutrition", href: "/nutrition", icon: Salad },
-  { key: "foods", href: "/foods", icon: Apple },
-  { key: "challenges", href: "/challenges", icon: Trophy },
-  { key: "analytics", href: "/analytics", icon: ChartPie },
+  { key: "foods", href: "/foods", icon: Wheat },
+  { key: "challenges", href: "/challenges", icon: Target },
+  { key: "analytics", href: "/analytics", icon: ChartColumnIncreasing },
   { key: "settings", href: "/settings", icon: Settings },
 ] as const;
 const primary = ["dashboard", "subscribers", "courses", "nutrition"];
@@ -133,6 +134,7 @@ function AdminNavView({ pathname }: { pathname: string | null }) {
                     </Link>
                   );
                 })}
+              <WebsiteLink onClick={() => setMore(false)} />
             </nav>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <LangSwitch className="justify-center border border-line-strong" />

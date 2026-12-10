@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { Apple, Dumbbell, House, TrendingUp, Trophy, UserRound } from "lucide-react";
+import { ChartSpline, CircleUserRound, Dumbbell, House, Target, Utensils } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { Sidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/cn";
@@ -10,9 +10,9 @@ import { cn } from "@/lib/cn";
 const items = [
   { key: "home", href: "", icon: House },
   { key: "train", href: "/train", icon: Dumbbell },
-  { key: "diet", href: "/diet", icon: Apple },
-  { key: "progress", href: "/progress", icon: TrendingUp },
-  { key: "challenges", href: "/challenges", icon: Trophy },
+  { key: "diet", href: "/diet", icon: Utensils },
+  { key: "progress", href: "/progress", icon: ChartSpline },
+  { key: "challenges", href: "/challenges", icon: Target },
 ] as const;
 
 /** See AdminNav: the live nav streams in behind Suspense; the static shell shows it with nothing highlighted. */
@@ -38,7 +38,7 @@ function TraineeNavView({ pathname }: { pathname: string | null }) {
       {/* Desktop sidebar */}
       <Sidebar
         sub={t.brand.sub}
-        items={[...items, { key: "profile", href: "/profile", icon: UserRound } as const].map((it) => ({
+        items={[...items, { key: "profile", href: "/profile", icon: CircleUserRound } as const].map((it) => ({
           key: it.key,
           href: base + it.href,
           label: t.app.nav[it.key],

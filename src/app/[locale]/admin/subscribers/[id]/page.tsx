@@ -25,6 +25,9 @@ import { signedUrls } from "@/lib/storage";
 import { assignProgram, markRenewalDone, subscriptionAction } from "@/app/actions/admin";
 import { LoginAccountForm } from "@/components/admin/login-account-form";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { MemberIdCard } from "@/components/admin/member-id-card";
+import { WhatsAppIcon } from "@/components/ui/brand-icons";
+import { buttonClass } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge, EmptyState, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
@@ -79,6 +82,7 @@ async function Subscriber({ params }: { params: PageProps<"/[locale]/admin/subsc
     signedUrls(p.attachments.map((x) => x.path)).catch(() => ({}) as Record<string, string>),
   ]);
   const sub = p.subscriptions[0];
+  const term = termProgress(sub);
   const i = p.intake;
   const toInput = (d?: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
@@ -93,30 +97,52 @@ async function Subscriber({ params }: { params: PageProps<"/[locale]/admin/subsc
     <div className="grid gap-6">
       <BackLink href={back} locale={locale} label={a.nav.subscribers} />
 
-      {/* Identity / hub header */}
-      <section className="card relative overflow-hidden p-5">
-        <div className="relative flex flex-wrap items-center gap-4">
-          <span className="grid size-16 place-items-center rounded-full border border-line-strong text-[28px] font-bold">{p.fullName.charAt(0)}</span>
-          <div className="min-w-0 flex-1">
-            <p className="mono-label text-ink-muted">{a.file}</p>
-            <h1 className="mt-1 truncate text-[28px]">{p.fullName}</h1>
-            <div className="mt-1 flex flex-wrap gap-3 font-mono text-[13px] text-ink-muted">
-              <span>#{p.memberCode}</span>
-              {p.username && <span dir="ltr">@{p.username}</span>}
-              {p.phone && (
-                <>
-                  <a href={`tel:${p.phone}`} className="flex min-h-11 items-center gap-1" dir="ltr">
-                    <Phone className="size-3.5" />
-                    {p.phone}
-                  </a>
-                  <a href={`https://wa.me/964${p.phone.slice(1)}`} target="_blank" rel="noreferrer" className="flex min-h-11 items-center text-ink underline underline-offset-4 hover:text-accent">
-                    {t.common.whatsapp}
-                  </a>
-                </>
+      {/* Identity: the membership card, with contact and status beside it */}
+      <section className="card relative overflow-hidden p-4 sm:p-5">
+        <div className="relative grid items-center gap-6 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
+          <MemberIdCard locale={locale} t={t} brand={t.brand.name} member={p} sub={sub} />
+          <div className="grid content-center gap-5">
+            <div>
+              <p className="mono-label text-ink-muted">{a.file}</p>
+              {term ? (
+                <div className="mt-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-[28px] font-extrabold leading-none tabular-nums">
+                      {formatNumber(term.left, locale)}
+                      <span className="ms-2 text-[14px] font-normal text-ink-muted">{t.app.daysLeft.replace("{n}", "").trim()}</span>
+                    </span>
+                    <span className="font-mono text-[12px] text-ink-muted" dir="ltr">
+                      {Math.round(term.pct)}%
+                    </span>
+                  </div>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-sunken">
+                    <span className="block h-full rounded-full bg-volt" style={{ width: `${term.pct}%` }} />
+                  </div>
+                  <div className="mt-2 flex justify-between text-[12px] text-ink-muted">
+                    <span>{t.app.elapsed}</span>
+                    <span>{t.app.remaining}</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-[15px] text-ink-muted">{sub ? (locale === "ar" ? sub.plan.nameAr : sub.plan.nameEn) : "—"}</p>
               )}
             </div>
+            {p.phone && (
+              <div className="flex flex-wrap gap-2">
+                <a href={`tel:${p.phone}`} className={buttonClass("secondary", "sm")}>
+                  <Phone className="size-4" />
+                  {a.call}
+                  <span className="font-mono text-[13px] text-ink-muted" dir="ltr">
+                    {p.phone}
+                  </span>
+                </a>
+                <a href={`https://wa.me/964${p.phone.slice(1)}`} target="_blank" rel="noreferrer" className={buttonClass("primary", "sm", "btn-whatsapp")}>
+                  <WhatsAppIcon className="size-4" />
+                  {t.common.whatsapp}
+                </a>
+              </div>
+            )}
           </div>
-          <StatusBadge sub={sub} t={t} />
         </div>
         {p.renewalRequests.length > 0 && (
           <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[15px]">
@@ -213,9 +239,9 @@ async function Subscriber({ params }: { params: PageProps<"/[locale]/admin/subsc
         <section className="card p-5">
           <SectionTitle title={a.workoutLog} ruled action={<Dumbbell className="size-5 text-ink-muted" />} />
           {p.workoutLogs.length ? (
-            <ul className="divide-y divide-line text-sm">
+            <ul className="-mx-3 divide-y divide-line text-sm">
               {p.workoutLogs.map((l) => (
-                <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
+                <li key={l.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
                   <span className="truncate">{locale === "ar" ? l.courseExercise.exercise.nameAr : l.courseExercise.exercise.nameEn}</span>
                   <span className="shrink-0 tabular-nums text-ink-muted">
                     {l.reps}×{formatNumber(l.weightKg, locale)} {t.common.kg} · {formatDate(l.loggedAt, locale, { year: undefined })}
@@ -375,4 +401,16 @@ function AssignBlock({
       </form>
     </div>
   );
+}
+
+/** How far through the current term the member is (only once it has real dates). */
+function termProgress(sub?: { startDate: Date | null; endDate: Date | null }) {
+  if (!sub?.startDate || !sub.endDate) return null;
+  const total = sub.endDate.getTime() - sub.startDate.getTime();
+  if (total <= 0) return null;
+  const now = Date.now();
+  return {
+    pct: Math.min(100, Math.max(0, ((now - sub.startDate.getTime()) / total) * 100)),
+    left: Math.max(0, Math.ceil((sub.endDate.getTime() - now) / 86_400_000)),
+  };
 }

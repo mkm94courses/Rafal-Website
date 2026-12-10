@@ -111,9 +111,9 @@ async function Builder({ params }: { params: PageProps<"/[locale]/admin/courses/
                 {d.items.length === 0 ? (
                   <p className="py-3 text-[15px] text-ink-muted">{a.noItems}</p>
                 ) : (
-                  <ul className="divide-y divide-line">
+                  <ul className="-mx-3 divide-y divide-line">
                     {d.items.map((it, i) => (
-                      <li key={it.id} className="flex items-center gap-3 py-3">
+                      <li key={it.id} className="flex items-center gap-3 px-3 py-3">
                         <Meta className="w-6 shrink-0">{String(i + 1).padStart(2, "0")}</Meta>
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium">{exName(it.exercise)}</p>

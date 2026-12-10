@@ -1,16 +1,41 @@
+import { Fragment } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Mail, MessageSquareQuote, Phone, Sparkles, Tag } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CalendarCheck,
+  Dumbbell,
+  LayoutDashboard,
+  LogIn,
+  Mail,
+  MessageSquareQuote,
+  Phone,
+  Quote,
+  Salad,
+  Sparkles,
+  Tag,
+  Trophy,
+  TrendingDown,
+} from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { formatIQD, type Locale } from "@/i18n/config";
+import { fmt, formatNumber, type Locale } from "@/i18n/config";
 import { getPublicPlans, getSiteContent, getTestimonials, type PublicPlan } from "@/lib/data/public";
 import { Badge, EmptyState, Eyebrow } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { InstagramIcon, WhatsAppIcon } from "@/components/ui/brand-icons";
-import { Logo } from "@/components/ui/logo";
+import { Logo, LogoMark } from "@/components/ui/logo";
 import { Photo } from "@/components/ui/photo";
 import { CountUp } from "@/components/motion/count-up";
 import { PHOTOS } from "@/lib/photos";
+import { PlanPicker } from "@/components/site/plan-picker";
+import { AccountSwap } from "@/components/site/account-swap";
 import { cn } from "@/lib/cn";
+
+type Dict = Awaited<ReturnType<typeof getI18n>>["t"];
+type Testimonial = Awaited<ReturnType<typeof getTestimonials>>[number];
+// Faint backdrops for the plan cards (the modest-wear set)
+const PLAN_PHOTOS = [PHOTOS.strip[0].src, PHOTOS.coach.src, PHOTOS.login.src, PHOTOS.strip[3].src];
+const d = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 
 export default async function HomePage() {
   const { locale, t } = await getI18n();
@@ -20,87 +45,190 @@ export default async function HomePage() {
   const regular = plans.filter((p) => !p.isOffer);
   const offers = plans.filter((p) => p.isOffer);
   const whatsapp = c("whatsapp", process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "");
+  const whatsappHref = whatsapp ? `https://wa.me/${whatsapp.replace(/\D/g, "")}` : undefined;
   const phone = c("phone", "");
-  // Hero numbers come from Settings → site content; nothing is shown until the admin fills them in.
+  const email = c("email", "");
+  const instagram = c("instagram", "");
+  // Numbers come from Settings → site content; nothing is shown until the admin fills them in.
   const stats = L.stats.map((s) => ({ ...s, value: c(s.key, "") })).filter((s) => s.value);
   // Photos: admin override (Settings → site content) or the default women's-training set
   const heroSrc = content.hero_photo?.en || PHOTOS.hero.src;
   const coachSrc = content.coach_photo?.en || PHOTOS.coach.src;
   const alt = (p: { ar: string; en: string }) => (locale === "ar" ? p.ar : p.en);
+  const heroWords = L.heroTitle.split(" ");
 
   return (
     <main>
-      {/* ───────── Hero ───────── */}
-      <section id="home" className="container-site grid gap-10 pb-16 pt-10 md:pb-24 md:pt-16 lg:grid-cols-12 lg:items-end">
-        <div className="intro lg:col-span-7">
-          <Eyebrow>{L.heroEyebrow}</Eyebrow>
-          <h1 className="mt-5 text-[56px] font-extrabold leading-[0.95] text-steel sm:text-[72px] lg:text-[96px]">{L.heroTitle}</h1>
-          <p className="mt-6 max-w-(--container-text) text-[19px] text-ink-muted">{c("hero_sub", L.heroSub)}</p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href="#plans" className={buttonClass("primary", "lg")}>
-              {L.subscribeNow}
-              <Nudge />
-            </a>
-            <Link href={`/${locale}/login`} className={buttonClass("secondary", "lg")}>
-              {t.common.login}
-            </Link>
-          </div>
-          {stats.length > 0 && (
-            <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-ink pt-5">
-              {stats.map((s) => (
-                <div key={s.key}>
-                  <dt className="metric text-[28px] leading-none text-ink sm:text-[36px]" dir="ltr">
-                    <CountUp value={s.value} />
-                    {s.unit && <span className="ms-1 text-[13px] text-ink-muted">{s.unit}</span>}
-                  </dt>
-                  <dd className="mt-2 text-[13px] text-ink-muted">{s.l}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+      {/* ───────── Hero: full-bleed photo, oversized type ───────── */}
+      <section id="home" className="hero relative -mt-16 flex min-h-[100svh] flex-col overflow-hidden pt-16">
+        {/* Phones: full-bleed behind the copy. Desktop: the photo owns the far half and melts into the ground */}
+        <div className="hero-parallax absolute inset-0 lg:start-auto lg:w-[58%]">
+          <Photo
+            src={heroSrc}
+            alt={alt(PHOTOS.hero)}
+            preload
+            sizes="(min-width: 1024px) 58vw, 100vw"
+            className="absolute inset-0 border-0 bg-transparent"
+            imgClassName="hero-photo object-[50%_8%]"
+          />
         </div>
-        <Photo
-          src={heroSrc}
-          alt={alt(PHOTOS.hero)}
-          preload
-          intro
-          sizes="(min-width: 1024px) 480px, 100vw"
-          className="aspect-[4/5] max-h-[70dvh] w-full lg:col-span-5 lg:max-h-none"
-        />
+        <div className="hero-shade absolute inset-0" aria-hidden />
+
+        <div className="hero-body container-site relative flex flex-1 flex-col justify-end pb-8 pt-24 md:pb-12">
+          <div className="max-w-4xl">
+            <p className="hero-in mono-label flex items-center gap-3 text-ink" style={d(150)}>
+              <span className="h-px w-10 bg-ink" aria-hidden />
+              {L.heroEyebrow}
+            </p>
+            <h1 className="hero-title mt-6">
+              {heroWords.map((w, i) => (
+                <Fragment key={i}>
+                  <span className="hero-mask">
+                    <span className="hero-word" style={d(220 + i * 110)}>
+                      {w}
+                    </span>
+                  </span>
+                  {i < heroWords.length - 1 && " "}
+                </Fragment>
+              ))}
+            </h1>
+            <p className="hero-in mt-6 max-w-xl text-[18px] text-ink/80 md:text-[20px]" style={d(520)}>
+              {c("hero_sub", L.heroSub)}
+            </p>
+            <div className="hero-in mt-9 flex flex-col gap-3 sm:flex-row" style={d(640)}>
+              <a href="#plans" className={buttonClass("primary", "lg")}>
+                {L.subscribeNow}
+                <Nudge />
+              </a>
+              <AccountSwap
+                guest={
+                  <Link href={`/${locale}/login`} className={buttonClass("secondary", "lg", "border-ink/40 bg-carbon/30 backdrop-blur-sm")}>
+                    <LogIn className="rtl-flip size-5" />
+                    {t.common.login}
+                  </Link>
+                }
+                member={(href) => (
+                  <Link href={href} className={buttonClass("secondary", "lg", "border-ink/40 bg-carbon/30 backdrop-blur-sm")}>
+                    <LayoutDashboard className="size-5" />
+                    {t.nav.dashboard}
+                  </Link>
+                )}
+              />
+            </div>
+          </div>
+
+          <div className="hero-in mt-14 grid gap-x-8 gap-y-5 border-t border-ink/25 pt-6 sm:grid-cols-3 md:mt-20" style={d(780)}>
+            {L.pillars.map((p, i) => (
+              <div key={p.t} className="flex gap-4">
+                <span className="font-mono text-[12px] text-accent" dir="ltr">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <div>
+                  <p className="text-[16px] font-bold">{p.t}</p>
+                  <p className="mt-1 text-[14px] text-ink/65">{p.d}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <a href="#coach" className="hero-scroll hero-in absolute bottom-8 end-8 hidden items-center gap-3 lg:flex" style={d(900)} aria-label={L.scroll}>
+          <span className="mono-label text-ink/70">{L.scroll}</span>
+          <span className="hero-scroll-line" aria-hidden />
+        </a>
       </section>
 
+      {/* ───────── Marquee ───────── */}
+      <Marquee words={L.marquee} />
+
       {/* ───────── 01 Coach ───────── */}
-      <Section id="coach" index="01" eyebrow={L.coachEyebrow} title={L.coachTitle}>
-        <div className="grid gap-8 md:grid-cols-12">
-          <Photo
-            src={coachSrc}
-            alt={alt(PHOTOS.coach)}
-            zoom
-            sizes="(min-width: 768px) 460px, 100vw"
-            className="aspect-[4/3] md:col-span-5 md:aspect-square"
-          />
-          <div data-reveal className="md:col-span-7">
-            <p className="max-w-(--container-text) text-[19px]">{c("coach_bio", L.coachBio)}</p>
-            <ul className="mt-6 divide-y divide-line border-y border-line">
-              {L.coachPoints.map((p, i) => (
-                <li key={p} data-reveal style={{ "--d": `${120 + i * 70}ms` } as React.CSSProperties} className="flex items-center gap-3 py-4">
-                  <Check className="size-5 shrink-0 text-accent" />
-                  {p}
-                </li>
-              ))}
-            </ul>
+      <section id="coach" className="container-site scroll-mt-20 py-20 md:py-32">
+        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="relative lg:col-span-5">
+            <div data-reveal="clip" suppressHydrationWarning className="lg:sticky lg:top-24">
+              <Photo src={coachSrc} alt={alt(PHOTOS.coach)} zoom sizes="(min-width: 1024px) 460px, 100vw" className="aspect-[4/5] w-full" />
+              <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-3 rounded-sm border border-ink/15 bg-carbon/70 px-4 py-3 backdrop-blur-md">
+                <div>
+                  <p className="mono-label text-ink/60">{L.coachEyebrow}</p>
+                  <p className="mt-1 text-[18px] font-bold">{L.coachTitle}</p>
+                </div>
+                <LogoMark className="h-5" />
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <SectionHead index="01" eyebrow={L.coachEyebrow} title={L.coachTitle} />
+            <p data-reveal suppressHydrationWarning className="max-w-2xl text-[19px] leading-relaxed text-ink-muted md:text-[21px]" style={d(80)}>
+              {c("coach_bio", L.coachBio)}
+            </p>
+
+            <blockquote data-reveal suppressHydrationWarning className="relative mt-12" style={d(160)}>
+              <Quote className="absolute -top-1 start-0 size-7 -translate-y-full text-line-strong" aria-hidden />
+              <p className="pt-4 text-[26px] font-bold leading-snug md:text-[34px]">{t.brand.tagline}</p>
+              <footer className="mono-label mt-4 text-ink-muted">— {L.coachTitle}</footer>
+            </blockquote>
+
+            <div className="mt-12">
+              <p className="mono-label mb-3 text-ink-muted">{L.credentialsLabel}</p>
+              <ol className="divide-y divide-line border-y border-line">
+                {L.coachPoints.map((p, i) => (
+                  <li key={p} data-reveal suppressHydrationWarning style={d(120 + i * 80)} className="group flex items-center gap-5 py-5">
+                    <span className="font-mono text-[13px] text-ink-muted transition-colors duration-200 group-hover:text-accent" dir="ltr">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span className="flex-1 text-[18px] md:text-[20px]">{p}</span>
+                    <ArrowRight className="rtl-flip size-5 text-ink-muted opacity-0 transition-[opacity,translate] duration-300 group-hover:translate-x-1 group-hover:opacity-100 rtl:group-hover:-translate-x-1" />
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            {stats.length > 0 && (
+              <dl className="mt-12 grid grid-cols-3 gap-4">
+                {stats.map((s, i) => (
+                  <div key={s.key} data-reveal suppressHydrationWarning style={d(i * 90)} className="border-t border-ink pt-4">
+                    <dt className="metric text-[32px] leading-none sm:text-[44px]" dir="ltr">
+                      <CountUp value={s.value} />
+                      {s.unit && <span className="ms-1 text-[13px] text-ink-muted">{s.unit}</span>}
+                    </dt>
+                    <dd className="mt-2 text-[13px] text-ink-muted">{s.l}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
         </div>
-      </Section>
 
-      {/* ───────── Inside the gym: swipeable strip ───────── */}
-      <section aria-label={L.galleryLabel} className="pb-16 md:pb-24">
-        <ul className="no-scrollbar container-site flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible">
+        {/* What you get: the trainee dashboard, as a bento */}
+        <div className="mt-24 md:mt-36">
+          <div className="mb-10 grid gap-4 md:grid-cols-12 md:items-end">
+            <div data-reveal suppressHydrationWarning className="md:col-span-7">
+              <Eyebrow>{L.servicesEyebrow}</Eyebrow>
+              <h2 className="mt-3 text-[34px] md:text-[48px]">{L.servicesTitle}</h2>
+            </div>
+            <p data-reveal suppressHydrationWarning style={d(100)} className="text-[16px] text-ink-muted md:col-span-5 md:text-end">
+              {L.servicesSub}
+            </p>
+          </div>
+          <Services t={t} photo={PHOTOS.strip[0].src} photoAlt={alt(PHOTOS.strip[0])} />
+        </div>
+      </section>
+
+      {/* ───────── Inside the gym ───────── */}
+      <section aria-label={L.galleryLabel} className="overflow-hidden pb-20 md:pb-32">
+        <div className="container-site mb-8 flex items-center gap-4">
+          <Eyebrow>{L.galleryLabel}</Eyebrow>
+          <span className="h-px flex-1 bg-line" aria-hidden />
+        </div>
+        <ul className="no-scrollbar container-site flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible">
           {PHOTOS.strip.map((p, i) => (
-            <li key={p.src} data-reveal style={{ "--d": `${i * 90}ms` } as React.CSSProperties} className="w-[72%] shrink-0 snap-start sm:w-[45%] md:w-auto">
-              <figure className="group">
-                <Photo src={p.src} alt={alt(p)} zoom sizes="(min-width: 768px) 280px, 72vw" className="aspect-[3/4]" />
-                <figcaption className="mt-3 flex items-baseline gap-2">
+            <li key={p.src} className={cn("w-[72%] shrink-0 snap-start sm:w-[45%] md:w-auto", i % 2 === 1 && "md:mt-16")}>
+              <figure>
+                <div data-reveal="clip" suppressHydrationWarning style={d(i * 110)}>
+                  <Photo src={p.src} alt={alt(p)} zoom sizes="(min-width: 768px) 280px, 72vw" className="aspect-[3/4]" />
+                </div>
+                <figcaption className="mt-3 flex items-baseline gap-3 border-t border-line pt-3">
                   <span className="font-mono text-[12px] text-ink-muted" dir="ltr">
                     {String(i + 1).padStart(2, "0")}
                   </span>
@@ -112,171 +240,472 @@ export default async function HomePage() {
         </ul>
       </section>
 
-      {/* ───────── 02 Results (sunken band) ───────── */}
-      <div className="bg-surface-sunken">
-        <Section id="results" index="02" eyebrow={L.resultsEyebrow} title={L.resultsTitle}>
+      {/* ───────── 02 Results ───────── */}
+      <div className="border-y border-line bg-surface-sunken">
+        <section id="results" className="container-site scroll-mt-20 py-20 md:py-32">
+          <SectionHead index="02" eyebrow={L.resultsEyebrow} title={L.resultsTitle} />
           {testimonials.length === 0 ? (
             <EmptyState icon={MessageSquareQuote} title={L.resultsEmpty} />
           ) : (
-            <div className="grid gap-4 md:grid-cols-3">
-              {testimonials.map((r, i) => (
-                <figure key={r.id} data-reveal style={{ "--d": `${i * 90}ms` } as React.CSSProperties} className="card lift flex flex-col p-6">
-                  {r.beforeKg && r.afterKg ? (
-                    <p className="metric text-[44px] leading-none" dir="ltr">
-                      {r.afterKg - r.beforeKg > 0 ? "+" : "−"}
-                      {Math.abs(r.afterKg - r.beforeKg).toFixed(1)}
-                      <span className="ms-1 text-[15px] text-ink-muted">{t.common.kg}</span>
-                    </p>
-                  ) : null}
-                  {r.weeks ? (
-                    <Badge className="mt-2">
-                      {r.weeks} {locale === "ar" ? "أسبوع" : "weeks"}
-                    </Badge>
-                  ) : null}
-                  <blockquote className="mt-4 flex-1 text-[17px]">“{locale === "ar" ? r.textAr : r.textEn}”</blockquote>
-                  <figcaption className="mt-6 border-t border-line pt-4 text-[15px] font-semibold">{r.name}</figcaption>
-                </figure>
-              ))}
-            </div>
+            <Stories items={testimonials} locale={locale} t={t} />
           )}
-        </Section>
+        </section>
       </div>
 
-      {/* ───────── 03 Plans ───────── */}
-      <Section id="plans" index="03" eyebrow={L.plansEyebrow} title={L.plansTitle}>
+      {/* ───────── 03 Plans + how to join ───────── */}
+      <section id="plans" className="container-site scroll-mt-20 py-20 md:py-32">
+        <SectionHead index="03" eyebrow={L.plansEyebrow} title={L.plansTitle} />
         {regular.length === 0 ? (
           <EmptyState icon={Tag} title={L.plansEmpty} />
         ) : (
-          <div className="grid gap-4 md:grid-cols-3">
-            {regular.map((p, i) => (
-              <PlanCard key={p.id} index={i} plan={p} locale={locale} featured={regular.length > 1 && i === 1} cta={L.choosePlan} perMonth={t.common.perMonth} />
-            ))}
-          </div>
+          <PlanPicker
+            locale={locale}
+            popularId={regular.length > 2 ? regular[1].id : null}
+            labels={{ choose: L.choosePlan, mostChosen: L.mostChosen, selected: L.selected, perMonth: t.common.perMonth, perDays: L.perDays }}
+            plans={regular.map((p, i) => ({
+              id: p.id,
+              slug: p.slug,
+              kind: t.planKinds[p.kind],
+              name: locale === "ar" ? p.nameAr : p.nameEn,
+              desc: locale === "ar" ? p.descAr : p.descEn,
+              features: locale === "ar" ? p.featuresAr : p.featuresEn,
+              price: p.price,
+              oldPrice: p.oldPrice,
+              durationDays: p.durationDays,
+              photo: PLAN_PHOTOS[i % PLAN_PHOTOS.length],
+            }))}
+          />
         )}
-      </Section>
+
+        <div className="mt-20 md:mt-28">
+          <div data-reveal suppressHydrationWarning className="mb-10">
+            <Eyebrow>{L.stepsEyebrow}</Eyebrow>
+            <h3 className="mt-3 text-[28px] md:text-[36px]">{L.stepsTitle}</h3>
+          </div>
+          <ol data-reveal suppressHydrationWarning className="steps grid gap-8 md:grid-cols-4 md:gap-6">
+            {L.steps.map((s, i) => (
+              <li key={s.t} className="relative">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-sm border border-line-strong bg-surface font-mono text-[14px]" dir="ltr">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="step-line h-px flex-1 bg-line-strong" style={d(200 + i * 160)} aria-hidden />
+                </div>
+                <p className="mt-5 text-[18px] font-bold">{s.t}</p>
+                <p className="mt-2 text-[15px] text-ink-muted">{s.d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
 
       {/* ───────── 04 Offers ───────── */}
-      <Section id="offers" index="04" eyebrow={L.offersEyebrow} title={L.offersTitle}>
+      <section id="offers" className="container-site scroll-mt-20 pb-20 md:pb-32">
+        <SectionHead index="04" eyebrow={L.offersEyebrow} title={L.offersTitle} />
         {offers.length === 0 ? (
           <EmptyState icon={Sparkles} title={L.offersEmpty} />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4">
             {offers.map((p, i) => (
-              <PlanCard key={p.id} index={i} plan={p} locale={locale} cta={L.subscribeNow} perMonth={t.common.perMonth} offer />
+              <OfferBanner key={p.id} index={i} plan={p} locale={locale} t={t} />
             ))}
           </div>
         )}
-      </Section>
+      </section>
 
       {/* ───────── 05 Contact ───────── */}
-      <Section id="contact" index="05" eyebrow={L.contactEyebrow} title={L.contactTitle}>
-        <div data-reveal className="grid border-t border-line sm:grid-cols-2 lg:grid-cols-4">
-          <ContactTile href={whatsapp ? `https://wa.me/${whatsapp.replace(/\D/g, "")}` : undefined} icon={<WhatsAppIcon />} label={t.common.whatsapp} value={whatsapp || "—"} />
-          <ContactTile href={phone ? `tel:${phone}` : undefined} icon={<Phone className="size-5" />} label={L.phone} value={phone || "—"} />
-          <ContactTile href={c("email", "") ? `mailto:${c("email", "")}` : undefined} icon={<Mail className="size-5" />} label={L.email} value={c("email", "—")} />
-          <ContactTile
-            href={c("instagram", "") ? `https://instagram.com/${c("instagram", "").replace("@", "")}` : undefined}
-            icon={<InstagramIcon />}
-            label={L.instagram}
-            value={c("instagram", "—")}
-          />
+      <section id="contact" className="container-site scroll-mt-20 pb-20 md:pb-32">
+        <div data-reveal suppressHydrationWarning className="relative overflow-hidden rounded-md border border-line bg-surface-raised px-6 py-14 md:px-14 md:py-20">
+          <div className="grid-lines absolute inset-0" aria-hidden />
+          <LogoMark tone="ink" className="pointer-events-none absolute -bottom-6 end-[-2%] h-[60%] text-ink opacity-[0.04]" />
+          <div className="relative max-w-3xl">
+            <Eyebrow index="05">{L.contactEyebrow}</Eyebrow>
+            <h2 className="mt-5 text-[40px] leading-[1.05] md:text-[64px]">{L.contactTitle}</h2>
+            <p className="mt-5 max-w-xl text-[18px] text-ink-muted">{L.ctaSub}</p>
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              {whatsappHref && (
+                <a href={whatsappHref} target="_blank" rel="noreferrer" className={buttonClass("primary", "lg", "btn-whatsapp")}>
+                  <WhatsAppIcon />
+                  {t.common.whatsapp}
+                </a>
+              )}
+              <a href="#plans" className={buttonClass("secondary", "lg")}>
+                {L.browsePlans}
+                <Nudge />
+              </a>
+            </div>
+          </div>
         </div>
-      </Section>
 
-      <footer className="border-t border-line pb-28 pt-10 lg:pb-10">
-        <div className="container-site flex flex-wrap items-center justify-between gap-4">
-          <Logo name={t.brand.name} sub={t.brand.sub} />
-          <p className="text-[13px] text-ink-muted">{t.brand.tagline}</p>
+        {/* Only channels the admin has filled in (Settings → site content) */}
+        {(() => {
+          const tiles = [
+            { href: whatsappHref, icon: <WhatsAppIcon />, label: t.common.whatsapp, value: whatsapp, brand: "whatsapp" as const },
+            { href: phone ? `tel:${phone}` : undefined, icon: <Phone className="size-5" />, label: L.phone, value: phone },
+            { href: email ? `mailto:${email}` : undefined, icon: <Mail className="size-5" />, label: L.email, value: email },
+            { href: instagram ? `https://instagram.com/${instagram.replace("@", "")}` : undefined, icon: <InstagramIcon />, label: L.instagram, value: instagram, brand: "instagram" as const },
+          ].filter((x) => x.value);
+          return tiles.length ? (
+            <div className={cn("mt-4 grid gap-4 sm:grid-cols-2", tiles.length >= 3 && "lg:grid-cols-4", tiles.length === 1 && "sm:grid-cols-1")}>
+              {tiles.map((x, i) => (
+                <ContactTile key={x.label} i={i} {...x} />
+              ))}
+            </div>
+          ) : null;
+        })()}
+      </section>
+
+      {/* ───────── Footer ───────── */}
+      <footer className="relative overflow-hidden border-t border-line pb-28 pt-16 lg:pb-12">
+        <div className="container-site relative grid gap-10 md:grid-cols-12">
+          <div className="md:col-span-6">
+            <Logo name={t.brand.name} sub={t.brand.sub} />
+            <p className="mt-5 max-w-sm text-[15px] text-ink-muted">{t.brand.tagline}</p>
+          </div>
+          <nav className="md:col-span-3" aria-label={L.sections}>
+            <p className="mono-label mb-4 text-ink-muted">{L.sections}</p>
+            <ul className="grid gap-2 text-[15px]">
+              {(["home", "coach", "results", "plans", "offers", "contact"] as const).map((s) => (
+                <li key={s}>
+                  <a href={`#${s}`} className="inline-flex min-h-8 items-center text-ink-muted transition-colors hover:text-ink">
+                    {t.nav[s]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="md:col-span-3">
+            <p className="mono-label mb-4 text-ink-muted">{L.contactEyebrow}</p>
+            <div className="grid gap-2">
+              {whatsappHref && (
+                <a href={whatsappHref} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-2 text-[15px] text-ink-muted transition-colors hover:text-[#25d366]">
+                  <WhatsAppIcon /> {t.common.whatsapp}
+                </a>
+              )}
+              {instagram && (
+                <a href={`https://instagram.com/${instagram.replace("@", "")}`} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-2 text-[15px] text-ink-muted transition-colors hover:text-[#e1306c]">
+                  <InstagramIcon /> {L.instagram}
+                </a>
+              )}
+              <AccountSwap
+                guest={
+                  <Link href={`/${locale}/login`} className="inline-flex min-h-8 items-center gap-2 text-[15px] text-ink-muted hover:text-ink">
+                    <ArrowUpRight className="rtl-flip size-5" /> {t.common.login}
+                  </Link>
+                }
+                member={(href) => (
+                  <Link href={href} className="inline-flex min-h-8 items-center gap-2 text-[15px] text-ink-muted hover:text-ink">
+                    <ArrowUpRight className="rtl-flip size-5" /> {t.nav.dashboard}
+                  </Link>
+                )}
+              />
+            </div>
+          </div>
+        </div>
+        <p aria-hidden className="footer-word container-site">
+          {t.brand.short}
+        </p>
+        <div className="container-site relative flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
           <p className="font-mono text-[12px] text-ink-muted">
             © <Year /> {t.brand.name}
           </p>
+          <p className="font-mono text-[12px] text-ink-muted">{L.footer}</p>
         </div>
       </footer>
     </main>
   );
 }
 
-function Section({ id, index, eyebrow, title, children }: { id: string; index: string; eyebrow: string; title: string; children: React.ReactNode }) {
+/* ───────────────────────── pieces ───────────────────────── */
+
+function SectionHead({ index, eyebrow, title }: { index: string; eyebrow: string; title: string }) {
   return (
-    <section id={id} className="container-site scroll-mt-20 py-16 md:py-24">
-      <header data-reveal className="rule mb-8">
+    <header data-reveal suppressHydrationWarning className="mb-10 md:mb-14">
+      <div className="flex items-center gap-4">
         <Eyebrow index={index}>{eyebrow}</Eyebrow>
-        <h2 className="mt-3 text-[32px] md:text-[40px]">{title}</h2>
-      </header>
-      {children}
-    </section>
+        <span className="h-px flex-1 bg-line" aria-hidden />
+      </div>
+      <h2 className="mt-5 max-w-3xl text-[36px] leading-[1.05] md:text-[56px]">{title}</h2>
+    </header>
   );
 }
 
-function PlanCard({
-  index = 0,
-  plan,
-  locale,
-  featured,
-  cta,
-  perMonth,
-  offer,
-}: {
-  index?: number;
-  plan: PublicPlan;
-  locale: Locale;
-  featured?: boolean;
-  cta: string;
-  perMonth: string;
-  offer?: boolean;
-}) {
-  const features = locale === "ar" ? plan.featuresAr : plan.featuresEn;
+function Marquee({ words }: { words: string[] }) {
+  const group = (hidden?: boolean) => (
+    <ul className="marquee-group" aria-hidden={hidden}>
+      {words.map((w, i) => (
+        <li key={w} className="flex items-center gap-[inherit]">
+          <span className={cn("marquee-word", i % 2 === 1 && "marquee-outline")}>{w}</span>
+          <LogoMark tone="ink" className="h-5 shrink-0 text-line-strong md:h-7" />
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <article data-reveal style={{ "--d": `${index * 90}ms` } as React.CSSProperties} className={cn("card lift flex flex-col p-6", featured && "border-ink")}>
-      <div className="flex min-h-5 items-center justify-between gap-2">
-        {featured && <Badge tone="ink">{locale === "ar" ? "الأكثر اختياراً" : "Most chosen"}</Badge>}
-        {offer && <Badge tone="accent">{locale === "ar" ? "عرض" : "Offer"}</Badge>}
+    <div className="marquee border-b border-line py-7 md:py-10">
+      <div className="marquee-track">
+        {group()}
+        {group(true)}
       </div>
-      <h3 className="mt-3 text-[24px]">{locale === "ar" ? plan.nameAr : plan.nameEn}</h3>
-      {(plan.descAr || plan.descEn) && <p className="mt-2 text-[15px] text-ink-muted">{locale === "ar" ? plan.descAr : plan.descEn}</p>}
-      <p className="metric mt-6 text-[36px] leading-none" dir="ltr">
-        {formatIQD(plan.price, "en")}
-      </p>
-      <p className="mt-1 font-mono text-[12px] text-ink-muted">
-        {plan.oldPrice ? <s className="me-2">{formatIQD(plan.oldPrice, "en")}</s> : null}
-        {perMonth}
-      </p>
-      <ul className="mt-6 flex-1 divide-y divide-line border-t border-line text-[15px]">
-        {features.map((f) => (
-          <li key={f} className="flex items-start gap-3 py-3">
-            <Check className="mt-0.5 size-5 shrink-0 text-accent" />
-            {f}
-          </li>
-        ))}
-      </ul>
-      <Link href={`/${locale}/subscribe?plan=${plan.slug}`} className={buttonClass(featured || offer ? "primary" : "secondary", "md", "mt-6 w-full")}>
-        {cta}
-        <Nudge />
-      </Link>
+    </div>
+  );
+}
+
+function Services({ t, photo, photoAlt }: { t: Dict; photo: string; photoAlt: string }) {
+  const [train, diet, weight, challenge] = t.landing.services;
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-[auto_auto]">
+      {/* Training: photo card, double size */}
+      <article data-reveal suppressHydrationWarning className="service group relative flex min-h-[420px] flex-col justify-end overflow-hidden rounded-md border border-line md:col-span-2 lg:row-span-2 lg:min-h-[560px]">
+        <Photo src={photo} alt={photoAlt} zoom sizes="(min-width: 1024px) 600px, 100vw" className="absolute inset-0 border-0" />
+        <div className="absolute inset-0 bg-linear-to-t from-carbon via-carbon/55 to-carbon/5" aria-hidden />
+        <div className="relative p-6 md:p-8">
+          <ServiceIcon icon={Dumbbell} index="01" />
+          <h3 className="mt-5 text-[28px] md:text-[34px]">{train.t}</h3>
+          <p className="mt-3 max-w-md text-[16px] text-ink/75">{train.d}</p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            {t.landing.trainingTags.map((x) => (
+              <span key={x} className="mono-label rounded-sm border border-ink/25 bg-carbon/40 px-3 py-2 text-ink/85 backdrop-blur-sm">
+                {x}
+              </span>
+            ))}
+          </div>
+        </div>
+      </article>
+
+      {/* Nutrition: three meal rows */}
+      <article data-reveal suppressHydrationWarning style={d(90)} className="service card flex flex-col p-6">
+        <ServiceIcon icon={Salad} index="02" />
+        <div className="my-7 grid gap-2.5" aria-hidden>
+          {[78, 56, 92].map((w, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <span className="size-2 rounded-full border border-line-strong" />
+              <span className="meter h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
+                <span className="block h-full rounded-full bg-ink/80" style={{ width: `${w}%`, ...d(300 + i * 120) }} />
+              </span>
+            </div>
+          ))}
+        </div>
+        <h3 className="mt-auto text-[22px]">{diet.t}</h3>
+        <p className="mt-2 text-[15px] text-ink-muted">{diet.d}</p>
+      </article>
+
+      {/* Weight log: a line that draws itself */}
+      <article data-reveal suppressHydrationWarning style={d(180)} className="service card flex flex-col p-6">
+        <ServiceIcon icon={TrendingDown} index="03" />
+        <svg viewBox="0 0 240 80" className="my-6 h-20 w-full" aria-hidden>
+          {[20, 40, 60].map((y) => (
+            <line key={y} x1="0" x2="240" y1={y} y2={y} stroke="var(--line)" strokeWidth="1" />
+          ))}
+          <path
+            className="draw"
+            pathLength={1}
+            d="M2 14 C 30 16, 42 26, 66 28 S 108 40, 132 42 S 180 54, 198 58 S 228 64, 238 66"
+            fill="none"
+            stroke="var(--ink)"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <circle cx="238" cy="66" r="3.5" className="draw-dot" fill="var(--ink)" />
+        </svg>
+        <h3 className="mt-auto text-[22px]">{weight.t}</h3>
+        <p className="mt-2 text-[15px] text-ink-muted">{weight.d}</p>
+      </article>
+
+      {/* Challenges: a streak of days */}
+      <article data-reveal suppressHydrationWarning style={d(270)} className="service card flex flex-col p-6 md:col-span-2 md:flex-row md:items-end md:gap-8">
+        <div className="md:flex-1">
+          <ServiceIcon icon={Trophy} index="04" />
+          <h3 className="mt-6 text-[22px]">{challenge.t}</h3>
+          <p className="mt-2 text-[15px] text-ink-muted">{challenge.d}</p>
+        </div>
+        <div className="streak mt-6 grid grid-cols-7 gap-1.5 md:mt-0 md:w-56" aria-hidden>
+          {Array.from({ length: 14 }, (_, i) => (
+            <span key={i} className={cn("aspect-square rounded-[3px] border", i < 10 ? "border-ink/70 bg-ink/80" : "border-line-strong")} style={d(250 + i * 45)} />
+          ))}
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function ServiceIcon({ icon: Icon, index }: { icon: React.ComponentType<{ className?: string }>; index: string }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="grid size-11 place-items-center rounded-sm border border-ink/20 bg-carbon/30 text-ink transition-colors duration-300 group-hover:border-ink/40">
+        <Icon className="size-5" />
+      </span>
+      <span className="font-mono text-[12px] text-ink-muted" dir="ltr">
+        {index}
+      </span>
+    </div>
+  );
+}
+
+function Stories({ items, locale, t }: { items: Testimonial[]; locale: Locale; t: Dict }) {
+  // 3 or 4 per row on desktop, whichever leaves the fullest last row (4 stories → one row of 4)
+  const fill = (c: number) => (items.length % c === 0 ? 1 : (items.length % c) / c);
+  const four = items.length >= 4 && fill(4) > fill(3);
+  return (
+    <ul
+      className={cn(
+        "no-scrollbar -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-4 px-4 pb-2 md:mx-0 md:grid md:auto-rows-fr md:grid-cols-2 md:overflow-visible md:px-0 md:pb-0",
+        four ? "lg:grid-cols-4" : "lg:grid-cols-3",
+      )}
+    >
+      {items.map((r, i) => (
+        <li key={r.id} className="w-[86%] shrink-0 snap-start sm:w-[60%] md:w-auto">
+          <StoryCard r={r} index={i} text={locale === "ar" ? r.textAr : r.textEn} t={t} locale={locale} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Every story gets the same card: who, how much, over how long, in their words. */
+function StoryCard({ r, index, text, t, locale }: { r: Testimonial; index: number; text: string; t: Dict; locale: Locale }) {
+  const hasKg = r.beforeKg != null && r.afterKg != null;
+  const diff = hasKg ? r.afterKg! - r.beforeKg! : 0;
+  return (
+    <figure data-reveal suppressHydrationWarning style={d((index % 3) * 90)} className="story group flex h-full flex-col rounded-md border border-line bg-surface p-6 md:p-7">
+      <figcaption className="flex items-center justify-between gap-4">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border border-line-strong bg-surface-raised text-[16px] font-bold">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {r.imageUrl ? <img src={r.imageUrl} alt="" className="size-full object-cover" /> : r.name.trim().charAt(0)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[16px] font-semibold">{r.name}</span>
+            {r.weeks ? (
+              <span className="mono-label mt-0.5 flex items-center gap-1.5 text-ink-muted">
+                <CalendarCheck className="size-3.5" />
+                {formatNumber(r.weeks, locale)} {t.landing.weeks}
+              </span>
+            ) : null}
+          </span>
+        </span>
+        <span className="font-mono text-[12px] text-ink-muted" dir="ltr">
+          {String(index + 1).padStart(2, "0")}
+        </span>
+      </figcaption>
+
+      {hasKg && (
+        <div className="mt-8" dir="ltr">
+          <p className="metric text-[52px] leading-none transition-colors duration-300 group-hover:text-accent">
+            {diff > 0 ? "+" : "−"}
+            {Math.abs(diff).toFixed(1)}
+            <span className="ms-1.5 text-[15px] text-ink-muted">{t.common.kg}</span>
+          </p>
+          <div className="story-track mt-6" aria-hidden>
+            <span className="story-fill" style={d(250 + (index % 3) * 90)} />
+          </div>
+          <div className="mt-3 flex justify-between font-mono text-[12px] text-ink-muted">
+            <span dir={locale === "ar" ? "rtl" : "ltr"}>
+              {t.landing.before} · <span className="text-ink">{r.beforeKg}</span>
+            </span>
+            <span dir={locale === "ar" ? "rtl" : "ltr"}>
+              {t.landing.after} · <span className="text-ink">{r.afterKg}</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      <blockquote className="mt-7 flex flex-1 gap-3 border-t border-line pt-6 text-[16px] leading-relaxed text-ink/85">
+        <Quote className="mt-1 size-4 shrink-0 text-line-strong" aria-hidden />
+        <span>{text}</span>
+      </blockquote>
+    </figure>
+  );
+}
+
+function Price({ plan, locale, t, className }: { plan: PublicPlan; locale: Locale; t: Dict; className?: string }) {
+  return (
+    <p className={cn("flex items-baseline gap-2", className)} dir="ltr">
+      <span className="metric leading-none">{formatNumber(plan.price, "en")}</span>
+      <span className="font-mono text-[13px] opacity-60">IQD</span>
+      <span className="font-mono text-[13px] opacity-60" dir={locale === "ar" ? "rtl" : "ltr"}>
+        {plan.durationDays === 30 ? t.common.perMonth : fmt(t.landing.perDays, { n: plan.durationDays })}
+      </span>
+    </p>
+  );
+}
+
+function OfferBanner({ index, plan, locale, t }: { index: number; plan: PublicPlan; locale: Locale; t: Dict }) {
+  const features = locale === "ar" ? plan.featuresAr : plan.featuresEn;
+  const desc = locale === "ar" ? plan.descAr : plan.descEn;
+  const saving = plan.oldPrice && plan.oldPrice > plan.price ? plan.oldPrice - plan.price : 0;
+  return (
+    <article
+      data-reveal suppressHydrationWarning
+      style={d(index * 100)}
+      className="offer group relative grid gap-10 overflow-hidden rounded-md border border-line bg-surface-raised p-7 md:grid-cols-[1fr_auto] md:items-end md:p-12"
+    >
+      <div className="offer-stripes absolute inset-0" aria-hidden />
+      <LogoMark tone="ink" className="pointer-events-none absolute -top-8 end-[-4%] h-[130%] text-ink opacity-[0.035] transition-transform duration-700 ease-[var(--ease-out-soft)] group-hover:-translate-y-2" />
+      <div className="relative">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="accent" className="rounded-sm border border-accent/40 px-2 py-1">
+            <Sparkles className="size-3.5" />
+            {t.landing.offer}
+          </Badge>
+          {saving > 0 && (
+            <Badge tone="ink" className="rounded-sm border border-line-strong px-2 py-1">
+              <span dir="ltr">{fmt(t.landing.save, { amount: `${formatNumber(saving, "en")} IQD` })}</span>
+            </Badge>
+          )}
+        </div>
+        <h3 className="mt-6 text-[34px] leading-tight md:text-[52px]">{locale === "ar" ? plan.nameAr : plan.nameEn}</h3>
+        {desc && <p className="mt-3 max-w-xl text-[16px] text-ink-muted">{desc}</p>}
+        {features.length > 0 && (
+          <ul className="mt-7 flex flex-wrap gap-2">
+            {features.map((f) => (
+              <li key={f} className="rounded-sm border border-line-strong px-3 py-2 text-[14px] text-ink/85">
+                {f}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="relative md:min-w-72 md:text-end">
+        {plan.oldPrice ? (
+          <p className="font-mono text-[15px] text-ink-muted" dir="ltr">
+            <s>{formatNumber(plan.oldPrice, "en")} IQD</s>
+          </p>
+        ) : null}
+        <Price plan={plan} locale={locale} t={t} className="mt-1 text-[48px] md:justify-end md:text-[60px]" />
+        <Link href={`/${locale}/subscribe?plan=${plan.slug}`} className={buttonClass("primary", "lg", "mt-7 w-full")}>
+          {t.landing.subscribeNow}
+          <Nudge />
+        </Link>
+      </div>
     </article>
   );
 }
 
-function ContactTile({ href, icon, label, value }: { href?: string; icon: React.ReactNode; label: string; value: string }) {
+function ContactTile({ i, href, icon, label, value, brand }: { i: number; href?: string; icon: React.ReactNode; label: string; value: string; brand?: "whatsapp" | "instagram" }) {
   const inner = (
     <>
-      <span className="text-ink-muted">{icon}</span>
-      <span className="min-w-0 flex-1 lg:mt-4">
-        <span className="mono-label block text-ink-muted">{label}</span>
-        <span className="mt-1 block truncate font-mono text-[15px]" dir="ltr">
-          {value}
+      <div className="flex items-center justify-between">
+        <span className="brand-icon grid size-11 place-items-center rounded-sm border border-line text-ink-muted transition-colors duration-200 group-hover:border-ink group-hover:text-ink">
+          {icon}
         </span>
+        {href && <ArrowUpRight className="rtl-flip size-5 text-ink-muted transition-[translate,color] duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink rtl:group-hover:-translate-x-0.5" />}
+      </div>
+      <span className="mono-label mt-5 block text-ink-muted md:mt-8">{label}</span>
+      <span className="brand-value mt-1.5 block truncate font-mono text-[15px] transition-colors duration-300" dir="ltr">
+        {value}
       </span>
     </>
   );
-  const cls =
-    "flex min-h-16 items-center gap-4 border-b border-line py-4 transition-colors duration-150 hover:text-accent lg:block lg:border-b-0 lg:border-e lg:py-6 lg:pe-6 lg:ps-6 lg:first:ps-0 lg:last:border-e-0";
+  const cls = "contact-tile card group block p-5 transition-[border-color,background-color,translate] duration-300";
   return href ? (
-    <a href={href} target="_blank" rel="noreferrer" className={cls}>
+    <a href={href} target="_blank" rel="noreferrer" data-reveal suppressHydrationWarning data-brand={brand} style={d(i * 80)} className={cn(cls, "lift")}>
       {inner}
     </a>
   ) : (
-    <div className={cls}>{inner}</div>
+    <div data-reveal suppressHydrationWarning data-brand={brand} style={d(i * 80)} className={cls}>
+      {inner}
+    </div>
   );
 }
 

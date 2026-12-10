@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { AUTH_EMAIL_DOMAIN, isDbConfigured, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServer } from "@/lib/supabase/server";
@@ -10,6 +11,8 @@ export const isPreview = !isSupabaseConfigured || !isDbConfigured;
 
 export async function getAuthUserId(): Promise<string | null> {
   if (isPreview) return null;
+  // The session check reads the clock (token expiry): keep it out of the prerender
+  await io();
   const supabase = await createSupabaseServer();
   const { data } = await supabase.auth.getClaims();
   return (data?.claims?.sub as string | undefined) ?? null;

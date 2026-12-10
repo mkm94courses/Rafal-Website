@@ -1,22 +1,32 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, LayoutDashboard, LogIn, LogOut, Menu, X } from "lucide-react";
+import { logout } from "@/app/actions/auth";
 import { useI18n } from "@/i18n/client";
 import { Logo } from "@/components/ui/logo";
 import { LangSwitch } from "@/components/ui/lang-switch";
 import { buttonClass } from "@/components/ui/button";
+import { HoverHighlight } from "@/components/motion/hover-highlight";
+import { sectionTop, smoothScrollTo } from "@/components/motion/smooth-scroll";
 import { cn } from "@/lib/cn";
 
 // Public page structure from the system flowchart (single page with sections)
 const sections = ["home", "coach", "results", "plans", "offers", "contact"] as const;
 
-export function SiteHeader() {
+/** `account` is null for visitors; for a signed-in user it carries where their dashboard is. */
+export type HeaderAccount = { dashboard: string } | null;
+
+export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
   const { locale, t } = useI18n();
   const [open, setOpen] = useState(false);
   const [pastHero, setPastHero] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [current, setCurrent] = useState<(typeof sections)[number]>("home");
+  // While we glide to a section, the scroll spy stays quiet so the indicator doesn't flicker past others
+  const spyLocked = useRef(false);
+  const navRef = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -33,6 +43,7 @@ export function SiteHeader() {
     const els = sections.map((s) => document.getElementById(s)).filter((el): el is HTMLElement => !!el);
     const io = new IntersectionObserver(
       (entries) => {
+        if (spyLocked.current) return;
         for (const e of entries) if (e.isIntersecting) setCurrent(e.target.id as (typeof sections)[number]);
       },
       { rootMargin: "-30% 0px -65% 0px" },
@@ -40,6 +51,45 @@ export function SiteHeader() {
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, []);
+
+  // Every in-page link (#coach, #plans…) glides to its section instead of jumping
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a[href^="#"]');
+      const id = a?.getAttribute("href")?.slice(1);
+      const el = id ? document.getElementById(id) : null;
+      if (!el) return;
+      e.preventDefault();
+      setOpen(false);
+      const isSection = (sections as readonly string[]).includes(id!);
+      if (isSection) {
+        spyLocked.current = true;
+        setCurrent(id as (typeof sections)[number]);
+      }
+      history.replaceState(history.state, "", `#${id}`);
+      // let the mobile sheet start closing (and release the scroll lock) first
+      requestAnimationFrame(() =>
+        smoothScrollTo(sectionTop(el), () => {
+          spyLocked.current = false;
+        }),
+      );
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+
+  // Active-section bar: measured from the current link, glides when the section changes
+  useLayoutEffect(() => {
+    const measure = () => {
+      const link = navRef.current?.querySelector<HTMLElement>(`[data-section="${current}"]`);
+      setBar(link ? { left: link.offsetLeft + 12, width: link.offsetWidth - 24 } : null);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    document.fonts?.ready.then(measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [current]);
 
   // Lock page scroll while the sheet is open (native feel)
   useEffect(() => {
@@ -60,7 +110,7 @@ export function SiteHeader() {
         style={{ viewTransitionName: "site-header" }}
         className={cn(
           "pt-safe sticky top-0 z-40 border-b transition-[background-color,border-color] duration-300",
-          scrolled ? "border-line bg-surface/85 backdrop-blur-md" : "border-transparent bg-surface",
+          scrolled ? "border-line bg-surface/85 backdrop-blur-md" : "border-transparent bg-transparent",
         )}
       >
         <div className="container-site flex h-16 items-center justify-between gap-6">
@@ -68,28 +118,53 @@ export function SiteHeader() {
             <Logo name={t.brand.name} sub={t.brand.sub} />
           </Link>
 
-          <nav className="hidden items-center gap-1 lg:flex">
-            {sections.map((s) => (
-              <a
-                key={s}
-                href={`#${s}`}
-                aria-current={current === s ? "true" : undefined}
-                className={cn(
-                  "relative flex min-h-11 items-center px-3 text-[15px] transition-colors duration-200 hover:text-ink",
-                  "after:absolute after:inset-x-3 after:bottom-1.5 after:h-px after:origin-center after:bg-ink after:transition-transform after:duration-300 after:ease-out",
-                  current === s ? "text-ink after:scale-x-100" : "text-ink-muted after:scale-x-0",
-                )}
-              >
-                {t.nav[s]}
-              </a>
-            ))}
-          </nav>
+          <div ref={navRef} className="relative hidden lg:block">
+            <HoverHighlight as="nav" className="flex items-center gap-0.5" plateClassName="nav-plate">
+              {sections.map((s) => (
+                <a
+                  key={s}
+                  href={`#${s}`}
+                  data-hl
+                  data-section={s}
+                  aria-current={current === s ? "true" : undefined}
+                  className={cn(
+                    "nav-link relative z-10 flex min-h-10 items-center rounded-sm px-3.5 text-[15px]",
+                    current === s ? "text-ink" : "text-ink-muted",
+                  )}
+                >
+                  {t.nav[s]}
+                </a>
+              ))}
+            </HoverHighlight>
+            {bar && <span aria-hidden className="nav-bar" style={{ left: bar.left, width: bar.width }} />}
+          </div>
 
           <div className="flex items-center gap-1">
-            <LangSwitch className="hidden sm:inline-flex" />
-            <Link href={`/${locale}/app`} className={buttonClass("ghost", "sm", "hidden sm:inline-flex")}>
-              {t.nav.dashboard}
-            </Link>
+            <HoverHighlight className="hidden items-center gap-1 sm:flex" plateClassName="nav-plate">
+              <span data-hl className="nav-link relative z-10 flex rounded-sm">
+                <LangSwitch className="text-ink-muted" />
+              </span>
+              {account ? (
+                <>
+                  <Link href={account.dashboard} data-hl className={buttonClass("ghost", "sm", "nav-link relative z-10 text-ink")}>
+                    <LayoutDashboard className="size-4.5" />
+                    {t.nav.dashboard}
+                  </Link>
+                  <form action={logout} className="flex">
+                    <input type="hidden" name="locale" value={locale} />
+                    <button type="submit" data-hl className={buttonClass("ghost", "sm", "nav-link relative z-10 text-ink-muted")}>
+                      <LogOut className="rtl-flip size-4.5" />
+                      {t.common.logout}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <Link href={`/${locale}/login`} data-hl className={buttonClass("secondary", "sm", "nav-link relative z-10 ms-1 border-ink/30")}>
+                  <LogIn className="rtl-flip size-4.5" />
+                  {t.common.login}
+                </Link>
+              )}
+            </HoverHighlight>
             <button
               onClick={() => setOpen(true)}
               className="grid size-11 place-items-center rounded-sm text-ink lg:hidden"
@@ -120,16 +195,38 @@ export function SiteHeader() {
                   key={s}
                   href={`#${s}`}
                   onClick={() => setOpen(false)}
-                  className={cn("press flex min-h-12 items-center justify-between text-[17px]", current === s && "text-accent")}
+                  className={cn("sheet-link press flex min-h-12 items-center justify-between rounded-sm px-2 text-[17px]", current === s && "text-accent")}
                 >
                   {t.nav[s]}
                   <ArrowRight className="rtl-flip size-5 text-ink-muted" />
                 </a>
               ))}
-              <Link href={`/${locale}/app`} className="flex min-h-12 items-center justify-between text-[17px]">
-                {t.nav.dashboard}
-                <ArrowRight className="rtl-flip size-5 text-ink-muted" />
-              </Link>
+              {account ? (
+                <>
+                  <Link href={account.dashboard} className="sheet-link press flex min-h-12 items-center justify-between rounded-sm px-2 text-[17px]">
+                    <span className="flex items-center gap-3">
+                      <LayoutDashboard className="size-5 text-ink-muted" />
+                      {t.nav.dashboard}
+                    </span>
+                    <ArrowRight className="rtl-flip size-5 text-ink-muted" />
+                  </Link>
+                  <form action={logout}>
+                    <input type="hidden" name="locale" value={locale} />
+                    <button type="submit" className="sheet-link press flex min-h-12 w-full items-center gap-3 rounded-sm px-2 text-[17px] text-ink-muted">
+                      <LogOut className="rtl-flip size-5" />
+                      {t.common.logout}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <Link href={`/${locale}/login`} className="sheet-link press flex min-h-12 items-center justify-between rounded-sm px-2 text-[17px]">
+                  <span className="flex items-center gap-3">
+                    <LogIn className="rtl-flip size-5 text-ink-muted" />
+                    {t.common.login}
+                  </span>
+                  <ArrowRight className="rtl-flip size-5 text-ink-muted" />
+                </Link>
+              )}
             </nav>
             <LangSwitch className="mt-3 w-full justify-center" />
           </div>

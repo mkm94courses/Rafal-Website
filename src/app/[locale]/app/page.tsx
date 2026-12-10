@@ -64,7 +64,7 @@ async function Home() {
 
       {/* State banners */}
       {me && !me.ready && (
-        <div className="flex items-start gap-4 border-s-2 border-ink ps-4">
+        <div className="flex items-start gap-4 rounded-md bg-surface-raised p-4">
           <Hourglass className="mt-1 size-6 shrink-0 text-ink-muted" />
           <div>
             <p className="font-semibold">{t.app.pendingTitle}</p>
