@@ -6,6 +6,8 @@ import { formatIQD } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries/ar";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
+import { isSeason, LEGACY_CHRISTMAS_KEY, SEASONS, SEASON_KEY } from "@/lib/seasons";
+import { SeasonSwitches } from "@/components/admin/season-switches";
 import { addSupervisor, deleteTestimonial, savePlan, saveSiteContent, saveTestimonial, togglePlan } from "@/app/actions/admin";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { ChangePasswordForm } from "@/components/app/account-forms";
@@ -52,7 +54,11 @@ async function Settings() {
     const row = content.find((c) => c.key === key);
     return row ? (l === "ar" ? row.valueAr : row.valueEn) : "";
   };
-  const isDraft = content.length > 0 && content.every((c) => !c.published);
+  // Season switches are always published; they don't count toward the draft state
+  const editable = content.filter((c) => c.key !== SEASON_KEY && c.key !== LEGACY_CHRISTMAS_KEY);
+  const seasonValue = content.find((c) => c.key === SEASON_KEY)?.valueEn;
+  const activeSeason = isSeason(seasonValue) ? seasonValue : null;
+  const isDraft = editable.length > 0 && editable.every((c) => !c.published);
 
   return (
     <div className="grid gap-10">
@@ -126,6 +132,18 @@ async function Settings() {
             </SubmitButton>
           </div>
         </form>
+      </section>
+
+      {/* ── Seasons & occasions: one seasonal effect at a time ── */}
+      <section>
+        <SectionTitle ruled title={a.seasons.title} />
+        <p className="-mt-2 mb-4 text-[15px] text-ink-muted">{a.seasons.sub}</p>
+        <SeasonSwitches
+          items={SEASONS.map((id) => ({ id, ...a.seasons.items[id] }))}
+          active={activeSeason}
+          onText={a.seasons.on}
+          offText={a.seasons.off}
+        />
       </section>
 
       {/* ── Success stories ── */}

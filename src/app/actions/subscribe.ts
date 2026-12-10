@@ -8,7 +8,14 @@ import { STORAGE_BUCKET } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { intakeSchema, type FileKind, type IntakeInput } from "@/lib/validation/intake";
 
-type Result<T> = { ok: true; data: T } | { ok: false; error: "preview" | "invalid" | "phone_taken" | "plan" | "server" };
+type Result<T> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      error: "preview" | "invalid" | "phone_taken" | "plan" | "server";
+      /** For "invalid": the form fields (or file kinds) that failed, so the form can point at them. */
+      fields?: string[];
+    };
 
 const ALLOWED_EXT = new Set(["jpg", "jpeg", "png", "webp", "heic", "pdf"]);
 
@@ -37,10 +44,49 @@ export async function createUploadTargets(
   }
 }
 
+const INTAKE_PATH = /^intake\/[0-9a-f-]{36}\/[a-z_]+-\d+\.[a-z]+$/;
+
+/**
+ * Delete intake uploads that never became part of a saved request (failed or abandoned submit),
+ * so nothing from an unfinished form stays in storage. Files already attached to a trainee are never touched.
+ */
+async function removeOrphanUploads(paths: unknown) {
+  if (!Array.isArray(paths)) return;
+  const list = paths.filter((p): p is string => typeof p === "string" && INTAKE_PATH.test(p)).slice(0, 40);
+  if (!list.length) return;
+  const saved = await db.attachment.findMany({ where: { path: { in: list } }, select: { path: true } });
+  const keep = new Set(saved.map((a) => a.path));
+  const drop = list.filter((p) => !keep.has(p));
+  if (drop.length) await createSupabaseAdmin().storage.from(STORAGE_BUCKET).remove(drop);
+}
+
+/** Called by the browser when an upload batch fails part-way, so the files that did upload are removed. */
+export async function discardUploads(paths: string[]): Promise<void> {
+  if (isPreview) return;
+  try {
+    await removeOrphanUploads(paths);
+  } catch {
+    // best effort
+  }
+}
+
 export async function submitSubscription(input: IntakeInput): Promise<Result<{ memberCode: number }>> {
   if (isPreview) return { ok: false, error: "preview" };
+  const res = await saveSubscription(input);
+  // A request that is not saved leaves nothing behind: its uploaded files are deleted too.
+  if (!res.ok) {
+    const uploaded = Object.values((input?.files ?? {}) as Record<string, unknown>).flat();
+    await discardUploads(uploaded as string[]);
+  }
+  return res;
+}
+
+async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode: number }>> {
   const parsed = intakeSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((i) => String(i.path[0] === "files" ? i.path[1] : i.path[0]));
+    return { ok: false, error: "invalid", fields: [...new Set(fields)] };
+  }
   const d = parsed.data;
 
   const plan = await db.plan.findUnique({ where: { slug: d.planSlug } });
@@ -77,31 +123,35 @@ export async function submitSubscription(input: IntakeInput): Promise<Result<{ m
           gymDuration: d.trainingPlace === "GYM" ? d.gymDuration : null,
           trainingDays: d.trainingDays,
           targetWeightKg: d.targetWeightKg,
-          goal: d.goal,
+          goals: [...new Set(d.goals)],
           forbiddenFoods: d.forbiddenFoods,
           favoriteFoods: d.favoriteFoods,
           coffeeRate: d.coffeeRate,
-          coffeeType: d.coffeeType,
-          meatPreference: d.meatPreference,
+          coffeeType: d.coffeeRate === "ZERO" ? null : d.coffeeType,
+          meatPreferences: [...new Set(d.meatPreferences)],
           canBuySupplements: d.canBuySupplements,
           injuries: d.injuries,
           armCm: d.armCm,
           waistCm: d.waistCm,
           hipCm: d.hipCm,
           legCm: d.legCm,
-          supplementsNow: d.supplementsNow,
+          supplementsNow: d.canBuySupplements ? d.supplementsNow : null,
           dietHistory: d.dietHistory,
           lastDiet: d.lastDiet,
           eatingReason: d.eatingReason,
         },
       });
-      const attachments = (Object.entries(d.files) as [FileKind, string[]][]).flatMap(([kind, paths]) =>
+      const attachments = (Object.entries(d.files) as [FileKind, string[]][])
+        .filter(([kind]) => kind !== "SUPPLEMENT" || d.canBuySupplements)
+        .flatMap(([kind, paths]) =>
         paths.filter((path) => path.startsWith("intake/")).map((path) => ({ profileId: p.id, kind, path })),
       );
       if (attachments.length) await tx.attachment.createMany({ data: attachments });
       await tx.weightEntry.create({ data: { profileId: p.id, weightKg: d.weightKg } });
       return p;
     });
+    // supplement photos are not kept when the trainee answered no to supplements
+    if (!d.canBuySupplements && d.files.SUPPLEMENT.length) await discardUploads(d.files.SUPPLEMENT);
     updateTag("subscribers");
     return { ok: true, data: { memberCode: profile.memberCode } };
   } catch {

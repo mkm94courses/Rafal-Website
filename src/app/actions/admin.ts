@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { assertStaff, isPreview, normalizeUsername, USERNAME_RE, usernameToEmail } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { isFoodCat } from "@/lib/food-cats";
+import { isSeason, LEGACY_CHRISTMAS_KEY, SEASON_KEY } from "@/lib/seasons";
 import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
@@ -473,6 +474,23 @@ export async function saveSiteContent(formData: FormData) {
       }),
     ),
   );
+  updateTag("site-content");
+  refresh();
+}
+
+/** Seasonal effects: one active season at a time, so turning one on turns the others off. Empty = none. */
+export async function setSeason(formData: FormData) {
+  if (!(await guard())) return;
+  const raw = str(formData, "season");
+  const value = isSeason(raw) ? raw : "";
+  await db.$transaction([
+    db.siteContent.upsert({
+      where: { key: SEASON_KEY },
+      create: { key: SEASON_KEY, valueAr: value, valueEn: value, published: true },
+      update: { valueAr: value, valueEn: value, published: true },
+    }),
+    db.siteContent.deleteMany({ where: { key: LEGACY_CHRISTMAS_KEY } }),
+  ]);
   updateTag("site-content");
   refresh();
 }

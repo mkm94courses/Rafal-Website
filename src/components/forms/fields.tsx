@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useMemo, useRef } from "react";
-import { Check, FileText, ImagePlus, Upload, X } from "lucide-react";
+import { CircleAlert, Check, FileText, ImagePlus, Upload, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export function Field({
@@ -13,19 +13,27 @@ export function Field({
 }: {
   label: string;
   hint?: string;
-  error?: boolean;
+  error?: boolean | string;
   required?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
+  // error may carry the message to show: what is wrong and what is needed, in plain words
   return (
-    <div className={cn("animate-fade", className)} data-error={error || undefined}>
+    <div className={cn("animate-fade", className)} data-error={error ? "" : undefined}>
       <span className={cn("label", error && "text-danger")}>
         {label}
         {required && <span className="ms-1 text-ink-muted">*</span>}
       </span>
       {children}
-      {hint && <p className="mt-1.5 text-xs text-ink-muted">{hint}</p>}
+      {typeof error === "string" && error ? (
+        <p role="alert" className="mt-2 flex items-start gap-1.5 text-[14px] leading-snug text-danger animate-fade">
+          <CircleAlert className="mt-px size-4 shrink-0" />
+          {error}
+        </p>
+      ) : (
+        hint && <p className="mt-1.5 text-xs text-ink-muted">{hint}</p>
+      )}
     </div>
   );
 }
@@ -96,6 +104,51 @@ export function Choice<T extends string>({
   );
 }
 
+/** One or more choices, same look as Choice but with check boxes. */
+export function MultiChoice<T extends string>({
+  options,
+  value,
+  onChange,
+  columns = 2,
+  error,
+}: {
+  options: { value: T; label: string }[];
+  value: T[];
+  onChange: (v: T[]) => void;
+  columns?: 1 | 2 | 3 | 4;
+  error?: boolean;
+}) {
+  const cols = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-2 sm:grid-cols-4" }[columns];
+  return (
+    <div role="group" className={cn("grid gap-2", cols)}>
+      {options.map((o) => {
+        const active = value.includes(o.value);
+        return (
+          <label
+            key={o.value}
+            className={cn(
+              "flex min-h-12 cursor-pointer items-center gap-3 rounded-sm border px-4 py-3 text-[15px] transition-colors duration-150",
+              active ? "border-ink bg-surface-raised text-ink" : "border-line-strong text-ink-muted hover:border-ink hover:text-ink",
+              error && !value.length && "border-danger",
+            )}
+          >
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={active}
+              onChange={() => onChange(active ? value.filter((v) => v !== o.value) : [...value, o.value])}
+            />
+            <span className={cn("grid size-5 shrink-0 place-items-center rounded-sm border-[1.6px]", active ? "border-ink bg-ink text-surface" : "border-line-strong")}>
+              {active && <Check className="size-3.5" strokeWidth={3} />}
+            </span>
+            <span className="leading-snug">{o.label}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Multiple choice as chips. */
 export function Chips({ options, value, onChange }: { options: string[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
@@ -145,7 +198,8 @@ export function FilePicker({
   label: string;
   error?: boolean;
   maxBytes: number;
-  onTooBig?: () => void;
+  /** Names of the picked files that are over maxBytes (they are left out). */
+  onTooBig?: (names: string[]) => void;
   big?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -154,9 +208,11 @@ export function FilePicker({
   function pick(list: FileList | null) {
     if (!list) return;
     const arr = Array.from(list);
-    if (arr.some((f) => f.size > maxBytes)) onTooBig?.();
+    const big = arr.filter((f) => f.size > maxBytes);
     const ok = arr.filter((f) => f.size <= maxBytes);
-    onChange(multiple ? [...files, ...ok] : ok.slice(0, 1));
+    onChange(multiple ? [...files, ...ok] : ok.length ? ok.slice(0, 1) : files);
+    if (big.length) onTooBig?.(big.map((f) => f.name)); // after onChange, which clears the field's old error
+
   }
 
   const single = !multiple && files[0];

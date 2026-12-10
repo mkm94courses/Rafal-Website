@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ArrowRight, House } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import type { Locale } from "@/i18n/config";
-import { getSiteContent } from "@/lib/data/public";
+import { activeSeason, getSiteContent } from "@/lib/data/public";
 import { getCurrentProfile } from "@/lib/auth";
 import { LoginForm } from "@/components/forms/login-form";
 import { Logo, LogoMark } from "@/components/ui/logo";
@@ -14,6 +14,8 @@ import { PreviewBanner } from "@/components/ui/preview-banner";
 import { Photo } from "@/components/ui/photo";
 import { HoverHighlight } from "@/components/motion/hover-highlight";
 import { PHOTOS } from "@/lib/photos";
+import { SeasonalEffects } from "@/components/site/seasonal";
+import { FestiveLights } from "@/components/site/festive";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -28,6 +30,7 @@ export default async function LoginPage() {
   const whatsapp = content.whatsapp?.en || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "";
   const titleWords = t.landing.heroTitle.split(" ");
   const welcomeWords = t.auth.welcomeBack.split(" ");
+  const season = activeSeason(content);
 
   return (
     <div className="min-h-dvh">
@@ -50,6 +53,7 @@ export default async function LoginPage() {
           />
           <div className="login-shade absolute inset-0" aria-hidden />
           <div className="grid-lines absolute inset-0 opacity-30" aria-hidden />
+          {season === "christmas" && <FestiveLights className="absolute inset-x-0 top-0 max-lg:top-16" />}
 
           {/* Phones: the top bar sits on the photo */}
           <div className="relative flex items-center justify-between px-4 pt-safe pt-4 lg:hidden">
@@ -161,6 +165,9 @@ export default async function LoginPage() {
           </footer>
         </main>
       </div>
+      <Suspense>
+        <SeasonalEffects />
+      </Suspense>
     </div>
   );
 }

@@ -49,8 +49,8 @@ export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
           <div className="min-w-0 flex-1 pb-0.5">
             <h1 className="truncate text-[20px] leading-tight sm:text-[24px]">{member.fullName}</h1>
             {member.username && (
-              <p className="mt-1 truncate font-mono text-[12px] text-ink-muted" dir="ltr">
-                @{member.username}
+              <p className="mt-1 truncate font-mono text-[12px] text-ink-muted">
+                <bdi dir="ltr">@{member.username}</bdi>
               </p>
             )}
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
@@ -66,8 +66,8 @@ export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
         <div className="mt-4 flex items-end justify-between gap-3 border-t border-line pt-3">
           <div>
             <p className="text-[11px] text-ink-muted">{a.memberId}</p>
-            <p className="font-mono text-[15px] tracking-[0.12em] text-ink" dir="ltr">
-              {code}
+            <p className="font-mono text-[15px] tracking-[0.12em] text-ink">
+              <bdi dir="ltr">{code}</bdi>
             </p>
           </div>
           <Barcode seed={member.memberCode} />

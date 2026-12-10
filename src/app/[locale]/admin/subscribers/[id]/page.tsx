@@ -279,12 +279,12 @@ async function Subscriber({ params }: { params: PageProps<"/[locale]/admin/subsc
             </dl>
             <dl className="divide-y divide-line">
               {kv(s.targetWeight, `${i.targetWeightKg} ${t.common.kg}`)}
-              {kv(s.goal, s.goals[i.goal])}
+              {kv(s.goal, i.goals.map((g) => s.goals[g]).join("، ") || null)}
               {kv(s.forbiddenFoods, i.forbiddenFoods)}
               {kv(s.favoriteFoods, i.favoriteFoods)}
               {kv(s.coffeeRate, s.coffeeRates[i.coffeeRate])}
               {kv(s.coffeeType, i.coffeeType)}
-              {kv(s.meat, s.meats[i.meatPreference])}
+              {kv(s.meat, i.meatPreferences.map((m) => s.meats[m]).join("، ") || null)}
               {kv(s.supplements, i.canBuySupplements ? s.supplementsYes : s.supplementsNo)}
               {kv(s.injuries, i.injuries)}
               {i.gender === "FEMALE" && kv(s.measurements, [i.armCm, i.waistCm, i.hipCm, i.legCm].map((x) => x ?? "—").join(" / "))}

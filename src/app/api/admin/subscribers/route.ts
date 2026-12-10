@@ -28,7 +28,7 @@ export async function GET() {
       p.intake?.age,
       p.intake?.weightKg,
       p.intake?.targetWeightKg,
-      p.intake?.goal,
+      p.intake?.goals.join(" / "),
       p.intake?.region,
     ]
       .map(esc)

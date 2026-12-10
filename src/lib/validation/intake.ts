@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { toLatinDigits, toNumberString } from "@/lib/digits";
 
-const num = (min: number, max: number) => z.coerce.number().min(min).max(max);
+const digits = (v: unknown) => (typeof v === "string" ? toNumberString(v) : v);
+const num = (min: number, max: number) => z.preprocess(digits, z.coerce.number().min(min).max(max));
 const optNum = (min: number, max: number) =>
-  z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(min).max(max).optional());
+  z.preprocess((v) => (v === "" || v == null ? undefined : digits(v)), z.coerce.number().min(min).max(max).optional());
 const optText = z.string().trim().max(2000).optional().or(z.literal("").transform(() => undefined));
 
 export const intakeSchema = z
@@ -12,7 +14,7 @@ export const intakeSchema = z
     fullName: z.string().trim().min(3).max(120),
     phone: z
       .string()
-      .transform((v) => v.replace(/\D/g, "").replace(/^964/, "0"))
+      .transform((v) => toLatinDigits(v).replace(/\D/g, "").replace(/^964/, "0"))
       .pipe(z.string().regex(/^07\d{9}$/)),
     gender: z.enum(["MALE", "FEMALE"]),
     age: num(10, 90),
@@ -36,12 +38,12 @@ export const intakeSchema = z
     trainingDays: num(2, 6),
     // step 3
     targetWeightKg: num(25, 300),
-    goal: z.enum(["FAT_LOSS", "BULK", "FITNESS", "HEALTH"]),
+    goals: z.array(z.enum(["FAT_LOSS", "BULK", "FITNESS", "HEALTH"])).min(1).max(4),
     forbiddenFoods: optText,
     favoriteFoods: optText,
     coffeeRate: z.enum(["ZERO", "ONE", "TWO", "MORE"]),
     coffeeType: optText,
-    meatPreference: z.enum(["CHICKEN", "BEEF", "FISH", "MIXED"]),
+    meatPreferences: z.array(z.enum(["CHICKEN", "BEEF", "FISH", "MIXED"])).min(1).max(4),
     canBuySupplements: z.boolean(),
     // step 4
     injuries: optText,

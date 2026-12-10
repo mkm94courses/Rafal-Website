@@ -7,6 +7,7 @@ import { TopBar } from "@/components/ui/top-bar";
 import { EmptyState, Skeleton } from "@/components/ui/misc";
 import { Tag } from "lucide-react";
 import { PreviewBanner } from "@/components/ui/preview-banner";
+import { HomeExitButton, LeaveGuardProvider } from "@/components/forms/leave-guard";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -16,15 +17,17 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SubscribePage({ searchParams }: PageProps<"/[locale]/subscribe">) {
   const { locale, t } = await getI18n();
   return (
-    <div className="min-h-dvh">
-      <PreviewBanner />
-      <TopBar backHref={`/${locale}#plans`} title={t.subscribe.title} locale={locale} />
-      <div className="pt-6">
-        <Suspense fallback={<FlowSkeleton />}>
-          <Flow searchParams={searchParams} />
-        </Suspense>
+    <LeaveGuardProvider>
+      <div className="min-h-dvh">
+        <PreviewBanner />
+        <TopBar start={<HomeExitButton />} title={t.subscribe.title} locale={locale} />
+        <div className="pt-6">
+          <Suspense fallback={<FlowSkeleton />}>
+            <Flow searchParams={searchParams} />
+          </Suspense>
+        </div>
       </div>
-    </div>
+    </LeaveGuardProvider>
   );
 }
 

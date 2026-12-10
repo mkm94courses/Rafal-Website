@@ -1,17 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, ChevronLeft, Hash, Loader2, Lock, Receipt, ShieldCheck } from "lucide-react";
+import type { ZodType } from "zod";
+import { ArrowRight, Check, ChevronLeft, CircleAlert, Hash, Loader2, Lock, Receipt, ShieldCheck } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { fmt, formatIQD } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 import { Button, buttonClass } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/ui/brand-icons";
-import { Chips, Choice, Field, FilePicker, StepBar, TextArea, TextInput, UnitInput } from "@/components/forms/fields";
-import { MAX_UPLOAD_BYTES, type FileKind, type IntakeInput } from "@/lib/validation/intake";
-import { createUploadTargets, submitSubscription } from "@/app/actions/subscribe";
+import { Chips, Choice, Field, FilePicker, MultiChoice, StepBar, TextArea, TextInput, UnitInput } from "@/components/forms/fields";
+import { MeasurePicker } from "@/components/forms/measure-picker";
+import { useMarkDirty } from "@/components/forms/leave-guard";
+import { intakeSchema, MAX_UPLOAD_BYTES, type FileKind, type IntakeInput } from "@/lib/validation/intake";
+import { createUploadTargets, discardUploads, submitSubscription } from "@/app/actions/subscribe";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { STORAGE_BUCKET } from "@/lib/env";
+import { toLatinDigits, toNumberString } from "@/lib/digits";
 
 export type FlowPlan = { slug: string; nameAr: string; nameEn: string; price: number | null; isOffer: boolean };
 
@@ -28,17 +32,42 @@ const emptyFiles: Record<FileKind, File[]> = {
   HOME_EQUIPMENT: [],
 };
 
+/** Allowed number ranges (same as intakeSchema), used to tell the trainee exactly what is accepted. */
+const RANGE: Record<string, [number, number]> = {
+  age: [10, 90],
+  weightKg: [25, 300],
+  heightCm: [100, 250],
+  targetWeightKg: [25, 300],
+  armCm: [10, 100],
+  waistCm: [30, 250],
+  hipCm: [30, 250],
+  legCm: [20, 150],
+};
+const NUMERIC = new Set(Object.keys(RANGE));
+
+/** Most files the server accepts per kind (see intakeSchema). */
+const MAX_FILES: Record<FileKind, number> = { RECEIPT: 1, LAB_TEST: 6, BODY_PHOTO: 8, SUPPLEMENT: 4, DIET_HISTORY: 6, HOME_EQUIPMENT: 8 };
+const ALLOWED_EXT = ["jpg", "jpeg", "png", "webp", "heic", "pdf"];
+const extOf = (f: File) => (f.name.includes(".") ? f.name.split(".").pop()!.toLowerCase() : "");
+
+/** How a field is answered: decides the wording of its "what is needed" message. */
+type How = "write" | "choose" | "chooseMany" | "pick" | "phone" | "number" | "files";
+type Spec = { k: string; how: How; required?: boolean };
+const shape = intakeSchema.shape as unknown as Record<string, ZodType>;
+
 export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPlan[]; initialSlug?: string; whatsapp: string }) {
   const { locale, t } = useI18n();
   const s = t.subscribe;
+  const P = s.problems;
   const initial = plans.find((p) => p.slug === initialSlug);
 
   const [stage, setStage] = useState<0 | 1 | 2 | 3>(initial ? 1 : 0);
   const [planSlug, setPlanSlug] = useState(initial?.slug);
   const [step, setStep] = useState(0);
-  const [data, setData] = useState<Partial<Data>>({ experienceTypes: [] });
+  const [data, setData] = useState<Partial<Data>>({ experienceTypes: [], goals: [], meatPreferences: [] });
   const [files, setFiles] = useState(emptyFiles);
-  const [errors, setErrors] = useState<Set<string>>(new Set());
+  /** field (or file kind) → what is wrong and what is needed */
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "uploading" | "sending">("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [memberCode, setMemberCode] = useState<number | null>(null);
@@ -46,59 +75,199 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
 
   const plan = plans.find((p) => p.slug === planSlug);
   const planName = plan ? (locale === "ar" ? plan.nameAr : plan.nameEn) : "";
-  const set = <K extends keyof Data>(k: K, v: Data[K]) => {
-    setData((d) => ({ ...d, [k]: v }));
+  const noCoffee = data.coffeeRate === "ZERO";
+  const noSupplements = data.canBuySupplements === "no";
+
+  // The top bar's Home button asks before throwing this away.
+  useMarkDirty(
+    stage !== 3 &&
+      (Object.values(files).some((f) => f.length > 0) ||
+        Object.entries(data).some(([, v]) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== ""))),
+  );
+
+  const clearError = (k: string) =>
     setErrors((e) => {
-      if (!e.has(k as string)) return e;
-      const n = new Set(e);
-      n.delete(k as string);
+      if (!(k in e)) return e;
+      const n = { ...e };
+      delete n[k];
       return n;
     });
+  const set = <K extends keyof Data>(k: K, v: Data[K]) => {
+    // Every number in this form is stored with English digits, whatever keyboard the trainee uses.
+    if (typeof v === "string") v = (NUMERIC.has(k) ? toNumberString(v) : toLatinDigits(v)) as Data[K];
+    setData((d) => {
+      const n = { ...d, [k]: v };
+      // No coffee → no coffee type; no supplements → nothing about supplements later on.
+      if (k === "coffeeRate" && v === "ZERO") n.coffeeType = undefined;
+      if (k === "canBuySupplements" && v === "no") n.supplementsNow = undefined;
+      return n;
+    });
+    if (k === "canBuySupplements" && v === "no") setFiles((f) => ({ ...f, SUPPLEMENT: [] }));
+    clearError(k);
   };
   const setFileKind = (k: FileKind, v: File[]) => {
-    setFiles((f) => ({ ...f, [k]: v }));
-    setErrors((e) => {
-      const n = new Set(e);
-      n.delete(k);
-      return n;
-    });
+    setFiles((f) => ({ ...f, [k]: v.slice(0, MAX_FILES[k]) }));
+    clearError(k);
   };
-  const err = (k: string) => errors.has(k);
-  const tooBig = () => setMessage(s.fileTooBig);
+  const err = (k: string) => k in errors;
+  const e = (k: string) => errors[k];
+  const tooBig = (k: FileKind, names: string[]) => setErrors((x) => ({ ...x, [k]: fmt(P.tooBig, { name: names.join(locale === "ar" ? "، " : ", ") }) }));
 
   const waHref = useMemo(() => {
     const text = encodeURIComponent(fmt(s.waMessage, { plan: planName }));
     return `https://wa.me/${whatsapp.replace(/\D/g, "")}?text=${text}`;
   }, [whatsapp, planName, s.waMessage]);
 
-  // ── step validation ──
-  function missingFor(i: number): string[] {
-    const m: string[] = [];
-    const req = (k: keyof Data) => {
-      const v = data[k];
-      if (v === undefined || v === "" || (Array.isArray(v) && v.length === 0)) m.push(k);
-    };
-    if (i === 0) {
-      (["fullName", "phone", "gender", "age", "weightKg", "heightCm", "activityLevel", "region", "job"] as const).forEach(req);
-      if (data.phone && !/^07\d{9}$/.test(data.phone.replace(/\D/g, "").replace(/^964/, "0"))) m.push("phone");
+  // ── validation: every problem names the field and says what is needed ──
+  const LABEL: Record<string, string> = {
+    fullName: s.fullName,
+    phone: t.auth.phone,
+    gender: s.gender,
+    age: s.age,
+    weightKg: s.weight,
+    heightCm: s.height,
+    activityLevel: s.activity,
+    region: s.region,
+    job: s.job,
+    breakfastWork: `${s.breakfast} (${s.workDays})`,
+    lunchWork: `${s.lunch} (${s.workDays})`,
+    dinnerWork: `${s.dinner} (${s.workDays})`,
+    breakfastOff: `${s.breakfast} (${s.offDays})`,
+    lunchOff: `${s.lunch} (${s.offDays})`,
+    dinnerOff: `${s.dinner} (${s.offDays})`,
+    experience: s.experience,
+    experienceTypes: s.experienceTypes,
+    experienceNotes: s.experienceNotes,
+    trainingPlace: s.trainingPlace,
+    gymDuration: s.gymDuration,
+    trainingDays: s.trainingDays,
+    targetWeightKg: s.targetWeight,
+    goals: s.goal,
+    forbiddenFoods: s.forbiddenFoods,
+    favoriteFoods: s.favoriteFoods,
+    coffeeRate: s.coffeeRate,
+    coffeeType: s.coffeeType,
+    meatPreferences: s.meat,
+    canBuySupplements: s.supplements,
+    injuries: s.injuries,
+    LAB_TEST: s.labTests,
+    BODY_PHOTO: s.bodyPhotos,
+    armCm: s.arm,
+    waistCm: s.waist,
+    hipCm: s.hip,
+    legCm: s.leg,
+    supplementsNow: s.supplementsNow,
+    SUPPLEMENT: s.supplementsPhoto,
+    dietHistory: s.dietHistory,
+    DIET_HISTORY: s.dietHistory,
+    lastDiet: s.lastDiet,
+    eatingReason: s.eatingReason,
+    HOME_EQUIPMENT: s.homeEquipment,
+    RECEIPT: s.uploadReceipt,
+  };
+  const unitOf = (k: string) => (k === "age" ? s.years : k.endsWith("Kg") ? t.common.kg : t.common.cm);
+
+  function specsFor(i: number): Spec[] {
+    const w = (k: string, required = false): Spec => ({ k, how: "write", required });
+    const c = (k: string, how: How = "choose"): Spec => ({ k, how, required: true });
+    if (i === 0)
+      return [w("fullName", true), c("phone", "phone"), c("gender"), c("age", "pick"), c("weightKg", "pick"), c("heightCm", "pick"), c("activityLevel"), w("region", true), w("job", true)];
+    if (i === 1)
+      return [
+        ...["breakfastWork", "lunchWork", "dinnerWork", "breakfastOff", "lunchOff", "dinnerOff"].map((k) => w(k)),
+        c("experience"),
+        w("experienceNotes"),
+        c("trainingPlace"),
+        ...(data.trainingPlace === "GYM" ? [c("gymDuration")] : []),
+        c("trainingDays"),
+      ];
+    if (i === 2)
+      return [
+        c("targetWeightKg", "pick"),
+        c("goals", "chooseMany"),
+        w("forbiddenFoods"),
+        w("favoriteFoods"),
+        c("coffeeRate"),
+        ...(noCoffee ? [] : [w("coffeeType")]),
+        c("meatPreferences", "chooseMany"),
+        c("canBuySupplements"),
+      ];
+    return [
+      w("injuries"),
+      { k: "LAB_TEST", how: "files" },
+      { k: "BODY_PHOTO", how: "files", required: data.gender === "MALE" },
+      ...(data.gender === "FEMALE" ? ["armCm", "waistCm", "hipCm", "legCm"].map((k): Spec => ({ k, how: "number" })) : []),
+      ...(noSupplements ? [] : [w("supplementsNow"), { k: "SUPPLEMENT", how: "files" } as Spec]),
+      w("dietHistory"),
+      { k: "DIET_HISTORY", how: "files" },
+      w("lastDiet"),
+      w("eatingReason"),
+      { k: "HOME_EQUIPMENT", how: "files" },
+    ];
+  }
+  const stepOf = (k: string) => [0, 1, 2, 3].find((i) => specsFor(i).some((sp) => sp.k === k));
+  const specOf = (k: string): Spec =>
+    k === "RECEIPT" ? { k, how: "files", required: true } : ([0, 1, 2, 3].flatMap(specsFor).find((sp) => sp.k === k) ?? { k, how: "write", required: true });
+
+  function problemFor({ k, how, required }: Spec): string | undefined {
+    const field = LABEL[k] ?? k;
+    if (how === "files") {
+      const fs = files[k as FileKind];
+      if (!fs.length) return required ? (k === "BODY_PHOTO" ? P.bodyPhotos : k === "RECEIPT" ? P.receipt : fmt(P.generic, { field })) : undefined;
+      const bad = fs.find((f) => !ALLOWED_EXT.includes(extOf(f)));
+      return bad ? fmt(P.badType, { name: bad.name }) : undefined;
     }
-    if (i === 1) {
-      (["experience", "trainingPlace", "trainingDays"] as const).forEach(req);
-      if (data.trainingPlace === "GYM") req("gymDuration");
+    const v = data[k as keyof Data];
+    if (v === undefined || v === "" || (Array.isArray(v) && v.length === 0)) {
+      if (!required) return undefined;
+      const tpl = { chooseMany: P.chooseMany, choose: P.choose, pick: P.pick, write: P.write, phone: P.write, number: P.write }[how];
+      return fmt(tpl, { field });
     }
-    if (i === 2) (["targetWeightKg", "goal", "coffeeRate", "meatPreference", "canBuySupplements"] as const).forEach(req);
-    if (i === 3 && data.gender === "MALE" && files.BODY_PHOTO.length === 0) m.push("BODY_PHOTO");
-    return m;
+    if (k === "canBuySupplements") return undefined;
+    const r = shape[k]?.safeParse(v);
+    if (!r || r.success) return undefined;
+    if (how === "phone") return P.phone;
+    const issue = r.error.issues[0];
+    const range = RANGE[k];
+    if (range) {
+      if (issue.code === "invalid_type") return fmt(P.number, { field, example: Math.round((range[0] + range[1]) / 2) });
+      return fmt(P.range, { field, min: range[0], max: range[1], unit: unitOf(k) });
+    }
+    if (issue.code === "too_small" && issue.origin === "string") return fmt(P.minLength, { field, n: Number(issue.minimum) });
+    if (issue.code === "too_big" && issue.origin === "string") return fmt(P.maxLength, { field, n: Number(issue.maximum) });
+    return fmt(P.generic, { field });
+  }
+
+  function problemsFor(i: number) {
+    const out: Record<string, string> = {};
+    for (const sp of specsFor(i)) {
+      const p = problemFor(sp);
+      if (p) out[sp.k] = p;
+    }
+    return out;
+  }
+
+  const summary = (keys: string[]) =>
+    fmt(keys.length === 1 ? P.summaryOne : P.summaryMany, { fields: keys.map((k) => LABEL[k] ?? k).join(locale === "ar" ? "، " : ", ") });
+
+  function showProblems(probs: Record<string, string>) {
+    setErrors(probs);
+    setMessage(summary(Object.keys(probs)));
+    requestAnimationFrame(() => document.querySelector("[data-error]")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
+
+  /** Problems found after sending: go back to the step that has them and point at each field. */
+  function showLateProblems(probs: Record<string, string>) {
+    const keys = Object.keys(probs);
+    if (keys.includes("RECEIPT")) setStage(1);
+    else setStep(Math.min(...keys.map((k) => stepOf(k) ?? 3)));
+    showProblems(probs);
   }
 
   function goNext() {
-    const m = missingFor(step);
-    if (m.length) {
-      setErrors(new Set(m));
-      setMessage(s.fillRequired);
-      requestAnimationFrame(() => document.querySelector("[data-error]")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-      return;
-    }
+    const probs = problemsFor(step);
+    if (Object.keys(probs).length) return showProblems(probs);
+    setErrors({});
     setMessage(null);
     if (step < 3) {
       setStep(step + 1);
@@ -108,6 +277,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
 
   function goBack() {
     setMessage(null);
+    setErrors({});
     if (stage === 2 && step > 0) setStep(step - 1);
     else if (stage === 2) setStage(1);
     else if (stage === 1) setStage(0);
@@ -118,39 +288,53 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
     if (!planSlug) return;
     setMessage(null);
     setStatus("uploading");
-    const all = { ...files, RECEIPT: files.RECEIPT };
-    const list = (Object.entries(all) as [FileKind, File[]][]).flatMap(([kind, fs]) => fs.map((file) => ({ kind, file })));
-    const targets = await createUploadTargets(list.map(({ kind, file }) => ({ kind, ext: file.name.split(".").pop() ?? "jpg" })));
+    const list = (Object.entries(files) as [FileKind, File[]][])
+      .filter(([kind]) => kind !== "SUPPLEMENT" || !noSupplements)
+      .flatMap(([kind, fs]) => fs.map((file) => ({ kind, file })));
+    const targets = await createUploadTargets(list.map(({ kind, file }) => ({ kind, ext: extOf(file) || "jpg" })));
     if (!targets.ok) {
       setStatus("idle");
       setMessage(s.errors[targets.error] ?? s.errors.server);
       return;
     }
     const paths: Record<FileKind, string[]> = { RECEIPT: [], LAB_TEST: [], BODY_PHOTO: [], SUPPLEMENT: [], DIET_HISTORY: [], HOME_EQUIPMENT: [] };
-    try {
-      const storage = createSupabaseBrowser().storage.from(STORAGE_BUCKET);
-      await Promise.all(
-        targets.data.map(async (tg, i) => {
-          const { error } = await storage.uploadToSignedUrl(tg.path, tg.token, list[i].file);
-          if (error) throw error;
-          paths[tg.kind].push(tg.path);
-        }),
-      );
-    } catch {
+    const storage = createSupabaseBrowser().storage.from(STORAGE_BUCKET);
+    const results = await Promise.allSettled(
+      targets.data.map(async (tg, i) => {
+        const { error } = await storage.uploadToSignedUrl(tg.path, tg.token, list[i].file);
+        if (error) throw error;
+        return tg;
+      }),
+    );
+    const failed: Partial<Record<FileKind, string[]>> = {};
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled") paths[r.value.kind].push(r.value.path);
+      else (failed[list[i].kind] ??= []).push(list[i].file.name);
+    });
+    if (Object.keys(failed).length) {
+      // Remove what did upload so nothing is left in storage, and say exactly which files failed.
+      void discardUploads(Object.values(paths).flat());
       setStatus("idle");
-      setMessage(s.errors.upload);
+      const sep = locale === "ar" ? "، " : ", ";
+      showProblems(Object.fromEntries(Object.entries(failed).map(([k, names]) => [k, fmt(P.uploadFailed, { names: names.join(sep) })])));
       return;
     }
     setStatus("sending");
     const { canBuySupplements, ...rest } = data as Data;
     const res = await submitSubscription({
-      ...(rest as Omit<IntakeInput, "files" | "planSlug" | "canBuySupplements">),
+      ...rest,
+      coffeeType: noCoffee ? undefined : rest.coffeeType,
+      supplementsNow: noSupplements ? undefined : rest.supplementsNow,
       canBuySupplements: canBuySupplements === "yes",
       planSlug,
       files: paths,
     });
     setStatus("idle");
     if (!res.ok) {
+      if (res.error === "phone_taken") return showLateProblems({ phone: P.phoneTaken });
+      if (res.error === "invalid" && res.fields?.length) {
+        return showLateProblems(Object.fromEntries(res.fields.map((k) => [k, problemFor(specOf(k)) ?? fmt(P.generic, { field: LABEL[k] ?? k })])));
+      }
       setMessage(s.errors[res.error] ?? s.errors.server);
       return;
     }
@@ -240,7 +424,12 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                   >
                     <div>
                       <p className="font-semibold">{locale === "ar" ? p.nameAr : p.nameEn}</p>
-                      {p.price != null && <p className="mt-1 font-mono text-[15px] text-ink-muted" dir="ltr">{formatIQD(p.price, "en")}</p>}
+                      {p.price != null && (
+                        // only the number runs left-to-right; the line itself follows the page, so every row starts at the same edge
+                        <p className="mt-1 font-mono text-[15px] text-ink-muted">
+                          <bdi dir="ltr">{formatIQD(p.price, "en")}</bdi>
+                        </p>
+                      )}
                     </div>
                     <span className={cn("grid size-6 place-items-center rounded-full border-[1.6px]", active ? "border-ink" : "border-line-strong")}>
                       {active && <span className="size-3 rounded-full bg-ink" />}
@@ -255,7 +444,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
         {/* ── Stage 1: gate ── */}
         {stage === 1 && (
           <section className="animate-fade">
-            <PlanPill name={planName} onChange={() => setStage(0)} label={s.selectedPlan} change={s.change} />
+            <PlanPill name={planName} onChange={() => (setStage(0), setMessage(null), setErrors({}))} label={s.selectedPlan} change={s.change} />
             <h1 className="rule mt-6 text-[32px]">{s.gateTitle}</h1>
             <p className="mt-3 max-w-(--container-text) text-ink-muted">{s.gateSub}</p>
 
@@ -293,12 +482,20 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                 <FilePicker
                   big
                   files={files.RECEIPT}
+                  error={err("RECEIPT")}
+
                   onChange={(f) => setFileKind("RECEIPT", f)}
                   label={s.tapToUpload}
                   accept="image/png,image/jpeg"
                   maxBytes={MAX_UPLOAD_BYTES}
-                  onTooBig={tooBig}
+                  onTooBig={(n) => tooBig("RECEIPT", n)}
                 />
+                {e("RECEIPT") && (
+                  <p role="alert" className="mt-2 flex items-start gap-1.5 text-[14px] leading-snug text-danger animate-fade">
+                    <CircleAlert className="mt-px size-4 shrink-0" />
+                    {e("RECEIPT")}
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -326,12 +523,12 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                         <p className="text-[15px]">{s.memberCodeHint}</p>
                       </div>
                     </div>
-                    <PlanPill name={planName} onChange={() => setStage(0)} label={s.planType} change={s.change} />
+                    <PlanPill name={planName} onChange={() => (setStage(0), setMessage(null), setErrors({}))} label={s.planType} change={s.change} />
                   </div>
-                  <Field label={s.fullName} required error={err("fullName")}>
+                  <Field label={s.fullName} required error={e("fullName")}>
                     <TextInput value={data.fullName ?? ""} onChange={(e) => set("fullName", e.target.value)} autoComplete="name" error={err("fullName")} />
                   </Field>
-                  <Field label={t.auth.phone} required error={err("phone")} hint={err("phone") ? s.phoneInvalid : undefined}>
+                  <Field label={t.auth.phone} required error={e("phone")} hint={err("phone") ? s.phoneInvalid : undefined}>
                     <TextInput
                       dir="ltr"
                       inputMode="tel"
@@ -343,7 +540,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       className="text-start"
                     />
                   </Field>
-                  <Field label={s.gender} required error={err("gender")}>
+                  <Field label={s.gender} required error={e("gender")}>
                     <Choice
                       value={data.gender}
                       onChange={(v) => set("gender", v)}
@@ -351,18 +548,34 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       options={(["MALE", "FEMALE"] as const).map((v) => ({ value: v, label: s.genders[v] }))}
                     />
                   </Field>
-                  <div className="grid grid-cols-3 gap-3">
-                    <Field label={s.age} required error={err("age")}>
-                      <UnitInput unit={s.years} value={(data.age as string) ?? ""} onChange={(e) => set("age", e.target.value)} error={err("age")} />
+                  <div className="grid gap-5 sm:grid-cols-3 sm:gap-3">
+                    <Field label={s.age} required error={e("age")}>
+                      <MeasurePicker kind="age" label={s.age} unit={s.years} value={data.age as string} onChange={(v) => set("age", v)} fallback={25} error={err("age")} />
                     </Field>
-                    <Field label={s.weight} required error={err("weightKg")}>
-                      <UnitInput unit={t.common.kg} value={(data.weightKg as string) ?? ""} onChange={(e) => set("weightKg", e.target.value)} error={err("weightKg")} />
+                    <Field label={s.weight} required error={e("weightKg")}>
+                      <MeasurePicker
+                        kind="weight"
+                        label={s.weight}
+                        unit={t.common.kg}
+                        value={data.weightKg as string}
+                        onChange={(v) => set("weightKg", v)}
+                        fallback={data.gender === "FEMALE" ? 65 : data.gender === "MALE" ? 80 : 70}
+                        error={err("weightKg")}
+                      />
                     </Field>
-                    <Field label={s.height} required error={err("heightCm")}>
-                      <UnitInput unit={t.common.cm} value={(data.heightCm as string) ?? ""} onChange={(e) => set("heightCm", e.target.value)} error={err("heightCm")} />
+                    <Field label={s.height} required error={e("heightCm")}>
+                      <MeasurePicker
+                        kind="height"
+                        label={s.height}
+                        unit={t.common.cm}
+                        value={data.heightCm as string}
+                        onChange={(v) => set("heightCm", v)}
+                        fallback={data.gender === "FEMALE" ? 160 : data.gender === "MALE" ? 175 : 170}
+                        error={err("heightCm")}
+                      />
                     </Field>
                   </div>
-                  <Field label={s.activity} required error={err("activityLevel")}>
+                  <Field label={s.activity} required error={e("activityLevel")}>
                     <Choice
                       columns={1}
                       value={data.activityLevel}
@@ -372,10 +585,10 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                     />
                   </Field>
                   <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label={s.region} required error={err("region")}>
+                    <Field label={s.region} required error={e("region")}>
                       <TextInput value={data.region ?? ""} onChange={(e) => set("region", e.target.value)} error={err("region")} />
                     </Field>
-                    <Field label={s.job} required error={err("job")}>
+                    <Field label={s.job} required error={e("job")}>
                       <TextInput value={data.job ?? ""} onChange={(e) => set("job", e.target.value)} error={err("job")} />
                     </Field>
                   </div>
@@ -394,14 +607,14 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       <p className="rule mb-4 text-[17px] font-bold">{title}</p>
                       <div className="grid gap-3 sm:grid-cols-3">
                         {keys.map((k, i) => (
-                          <Field key={k} label={[s.breakfast, s.lunch, s.dinner][i]}>
+                          <Field key={k} label={[s.breakfast, s.lunch, s.dinner][i]} error={e(k)}>
                             <TextInput placeholder={s.timePh} value={(data[k] as string) ?? ""} onChange={(e) => set(k, e.target.value)} />
                           </Field>
                         ))}
                       </div>
                     </div>
                   ))}
-                  <Field label={s.experience} required error={err("experience")}>
+                  <Field label={s.experience} required error={e("experience")}>
                     <Choice
                       columns={4}
                       value={data.experience}
@@ -413,10 +626,10 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                   <Field label={s.experienceTypes}>
                     <Chips options={s.experienceTypeOptions} value={data.experienceTypes ?? []} onChange={(v) => set("experienceTypes", v)} />
                   </Field>
-                  <Field label={s.experienceNotes}>
+                  <Field label={s.experienceNotes} error={e("experienceNotes")}>
                     <TextArea value={data.experienceNotes ?? ""} onChange={(e) => set("experienceNotes", e.target.value)} />
                   </Field>
-                  <Field label={s.trainingPlace} required error={err("trainingPlace")}>
+                  <Field label={s.trainingPlace} required error={e("trainingPlace")}>
                     <Choice
                       value={data.trainingPlace}
                       onChange={(v) => set("trainingPlace", v)}
@@ -425,7 +638,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                     />
                   </Field>
                   {data.trainingPlace === "GYM" && (
-                    <Field label={s.gymDuration} required error={err("gymDuration")}>
+                    <Field label={s.gymDuration} required error={e("gymDuration")}>
                       <Choice
                         columns={3}
                         value={data.gymDuration}
@@ -435,7 +648,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       />
                     </Field>
                   )}
-                  <Field label={s.trainingDays} required error={err("trainingDays")}>
+                  <Field label={s.trainingDays} required error={e("trainingDays")}>
                     <Choice
                       columns={5}
                       value={data.trainingDays ? String(data.trainingDays) : undefined}
@@ -449,25 +662,33 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
 
               {step === 2 && (
                 <>
-                  <Field label={s.targetWeight} required error={err("targetWeightKg")}>
-                    <UnitInput unit={t.common.kg} value={(data.targetWeightKg as string) ?? ""} onChange={(e) => set("targetWeightKg", e.target.value)} error={err("targetWeightKg")} />
+                  <Field label={s.targetWeight} required error={e("targetWeightKg")}>
+                    <MeasurePicker
+                      kind="weight"
+                      label={s.targetWeight}
+                      unit={t.common.kg}
+                      value={data.targetWeightKg as string}
+                      onChange={(v) => set("targetWeightKg", v)}
+                      fallback={Number(data.weightKg) || 70}
+                      error={err("targetWeightKg")}
+                    />
                   </Field>
-                  <Field label={s.goal} required error={err("goal")}>
-                    <Choice
+                  <Field label={s.goal} required error={e("goals")} hint={s.multiHint}>
+                    <MultiChoice
                       columns={4}
-                      value={data.goal}
-                      onChange={(v) => set("goal", v)}
-                      error={err("goal")}
+                      value={data.goals ?? []}
+                      onChange={(v) => set("goals", v)}
+                      error={err("goals")}
                       options={(["FAT_LOSS", "BULK", "FITNESS", "HEALTH"] as const).map((v) => ({ value: v, label: s.goals[v] }))}
                     />
                   </Field>
-                  <Field label={s.forbiddenFoods}>
+                  <Field label={s.forbiddenFoods} error={e("forbiddenFoods")}>
                     <TextArea placeholder={s.forbiddenPh} value={data.forbiddenFoods ?? ""} onChange={(e) => set("forbiddenFoods", e.target.value)} />
                   </Field>
-                  <Field label={s.favoriteFoods}>
+                  <Field label={s.favoriteFoods} error={e("favoriteFoods")}>
                     <TextArea value={data.favoriteFoods ?? ""} onChange={(e) => set("favoriteFoods", e.target.value)} />
                   </Field>
-                  <Field label={s.coffeeRate} required error={err("coffeeRate")}>
+                  <Field label={s.coffeeRate} required error={e("coffeeRate")}>
                     <Choice
                       columns={4}
                       value={data.coffeeRate}
@@ -476,19 +697,21 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       options={(["ZERO", "ONE", "TWO", "MORE"] as const).map((v) => ({ value: v, label: s.coffeeRates[v] }))}
                     />
                   </Field>
-                  <Field label={s.coffeeType}>
-                    <TextInput placeholder={s.coffeePh} value={data.coffeeType ?? ""} onChange={(e) => set("coffeeType", e.target.value)} />
-                  </Field>
-                  <Field label={s.meat} required error={err("meatPreference")}>
-                    <Choice
+                  {!noCoffee && (
+                    <Field label={s.coffeeType} error={e("coffeeType")}>
+                      <TextInput placeholder={s.coffeePh} value={data.coffeeType ?? ""} onChange={(ev) => set("coffeeType", ev.target.value)} error={err("coffeeType")} />
+                    </Field>
+                  )}
+                  <Field label={s.meat} required error={e("meatPreferences")} hint={s.multiHint}>
+                    <MultiChoice
                       columns={4}
-                      value={data.meatPreference}
-                      onChange={(v) => set("meatPreference", v)}
-                      error={err("meatPreference")}
+                      value={data.meatPreferences ?? []}
+                      onChange={(v) => set("meatPreferences", v)}
+                      error={err("meatPreferences")}
                       options={(["CHICKEN", "BEEF", "FISH", "MIXED"] as const).map((v) => ({ value: v, label: s.meats[v] }))}
                     />
                   </Field>
-                  <Field label={s.supplements} required error={err("canBuySupplements")}>
+                  <Field label={s.supplements} required error={e("canBuySupplements")}>
                     <Choice
                       columns={1}
                       value={data.canBuySupplements}
@@ -505,24 +728,26 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
 
               {step === 3 && (
                 <>
-                  <Field label={s.injuries}>
+                  <Field label={s.injuries} error={e("injuries")}>
                     <TextArea value={data.injuries ?? ""} onChange={(e) => set("injuries", e.target.value)} />
                   </Field>
-                  <Field label={s.labTests} hint={t.common.optional}>
+                  <Field label={s.labTests} hint={t.common.optional} error={e("LAB_TEST")}>
                     <FilePicker
                       multiple
                       files={files.LAB_TEST}
+                      error={err("LAB_TEST")}
+
                       onChange={(f) => setFileKind("LAB_TEST", f)}
                       accept="image/*,application/pdf"
                       label={s.addFiles}
                       maxBytes={MAX_UPLOAD_BYTES}
-                      onTooBig={tooBig}
+                      onTooBig={(n) => tooBig("LAB_TEST", n)}
                     />
                   </Field>
                   <Field
                     label={s.bodyPhotos}
                     required={data.gender === "MALE"}
-                    error={err("BODY_PHOTO")}
+                    error={e("BODY_PHOTO")}
                     hint={`${s.bodyPhotosHint}${data.gender === "MALE" ? ` — ${s.bodyPhotosMale}` : ""}`}
                   >
                     <FilePicker
@@ -532,7 +757,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       label={s.addFiles}
                       error={err("BODY_PHOTO")}
                       maxBytes={MAX_UPLOAD_BYTES}
-                      onTooBig={tooBig}
+                      onTooBig={(n) => tooBig("BODY_PHOTO", n)}
                     />
                   </Field>
                   {data.gender === "FEMALE" && (
@@ -547,54 +772,61 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                             ["legCm", s.leg],
                           ] as const
                         ).map(([k, label]) => (
-                          <Field key={k} label={label}>
-                            <UnitInput unit={t.common.cm} value={(data[k] as string) ?? ""} onChange={(e) => set(k, e.target.value)} />
+                          <Field key={k} label={label} error={e(k)}>
+                            <UnitInput unit={t.common.cm} value={(data[k] as string) ?? ""} onChange={(e) => set(k, e.target.value)} error={err(k)} />
                           </Field>
                         ))}
                       </div>
                     </div>
                   )}
-                  <Field label={s.supplementsNow}>
-                    <TextArea value={data.supplementsNow ?? ""} onChange={(e) => set("supplementsNow", e.target.value)} />
-                    <div className="mt-2">
-                      <FilePicker
-                        multiple
-                        files={files.SUPPLEMENT}
-                        onChange={(f) => setFileKind("SUPPLEMENT", f)}
-                        label={s.supplementsPhoto}
-                        maxBytes={MAX_UPLOAD_BYTES}
-                        onTooBig={tooBig}
-                      />
-                    </div>
-                  </Field>
-                  <Field label={s.dietHistory} hint={s.dietHistoryHint}>
-                    <TextArea value={data.dietHistory ?? ""} onChange={(e) => set("dietHistory", e.target.value)} />
+                  {!noSupplements && (
+                    <Field label={s.supplementsNow} error={e("supplementsNow") ?? e("SUPPLEMENT")}>
+                      <TextArea value={data.supplementsNow ?? ""} onChange={(ev) => set("supplementsNow", ev.target.value)} error={err("supplementsNow")} />
+                      <div className="mt-2">
+                        <FilePicker
+                          multiple
+                          files={files.SUPPLEMENT}
+                          onChange={(f) => setFileKind("SUPPLEMENT", f)}
+                          label={s.supplementsPhoto}
+                          error={err("SUPPLEMENT")}
+                          maxBytes={MAX_UPLOAD_BYTES}
+                          onTooBig={(n) => tooBig("SUPPLEMENT", n)}
+                        />
+                      </div>
+                    </Field>
+                  )}
+                  <Field label={s.dietHistory} hint={s.dietHistoryHint} error={e("dietHistory") ?? e("DIET_HISTORY")}>
+                    <TextArea value={data.dietHistory ?? ""} onChange={(ev) => set("dietHistory", ev.target.value)} error={err("dietHistory")} />
                     <div className="mt-2">
                       <FilePicker
                         multiple
                         files={files.DIET_HISTORY}
+                        error={err("DIET_HISTORY")}
+
                         onChange={(f) => setFileKind("DIET_HISTORY", f)}
                         accept="image/*,application/pdf"
                         label={s.addFiles}
                         maxBytes={MAX_UPLOAD_BYTES}
-                        onTooBig={tooBig}
+                        onTooBig={(n) => tooBig("DIET_HISTORY", n)}
                       />
                     </div>
                   </Field>
-                  <Field label={s.lastDiet}>
+                  <Field label={s.lastDiet} error={e("lastDiet")}>
                     <TextArea placeholder={s.lastDietPh} value={data.lastDiet ?? ""} onChange={(e) => set("lastDiet", e.target.value)} />
                   </Field>
-                  <Field label={s.eatingReason}>
+                  <Field label={s.eatingReason} error={e("eatingReason")}>
                     <TextArea placeholder={s.eatingReasonPh} value={data.eatingReason ?? ""} onChange={(e) => set("eatingReason", e.target.value)} />
                   </Field>
-                  <Field label={s.homeEquipment} hint={s.homeEquipmentHint}>
+                  <Field label={s.homeEquipment} hint={s.homeEquipmentHint} error={e("HOME_EQUIPMENT")}>
                     <FilePicker
                       multiple
                       files={files.HOME_EQUIPMENT}
+                      error={err("HOME_EQUIPMENT")}
+
                       onChange={(f) => setFileKind("HOME_EQUIPMENT", f)}
                       label={s.addFiles}
                       maxBytes={MAX_UPLOAD_BYTES}
-                      onTooBig={tooBig}
+                      onTooBig={(n) => tooBig("HOME_EQUIPMENT", n)}
                     />
                   </Field>
                 </>

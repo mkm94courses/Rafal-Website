@@ -1970,3 +1970,43 @@ html[lang="en"] .login-title {
   background: color-mix(in oklab, var(--cat) 12%, transparent);
   color: var(--ink);
 }
+
+/* ---------- Christmas mode (Admin → dashboard): string lights + crystal ornament ---------- */
+.xmas-bulb {
+  --glow: 255 222 150;
+  display: block;
+  width: 7px;
+  height: 10px;
+  border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+  background: rgb(var(--glow));
+  box-shadow:
+    0 0 6px 1px rgb(var(--glow) / 0.75),
+    0 0 18px 5px rgb(var(--glow) / 0.22);
+}
+.xmas-bulb[data-tone="chalk"] {
+  --glow: 239 236 229;
+}
+.xmas-bulb[data-tone="volt"] {
+  --glow: 200 240 60;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xmas-bulb {
+    animation: xmas-twinkle var(--dur, 3s) ease-in-out var(--delay, 0s) infinite alternate;
+  }
+  .xmas-spin {
+    animation: xmas-spin 120s linear infinite;
+  }
+}
+@keyframes xmas-twinkle {
+  to {
+    opacity: 0.4;
+    box-shadow:
+      0 0 3px 0 rgb(var(--glow) / 0.45),
+      0 0 8px 2px rgb(var(--glow) / 0.08);
+  }
+}
+@keyframes xmas-spin {
+  to {
+    rotate: 360deg;
+  }
+}

@@ -12,6 +12,7 @@ import {
   Phone,
   Quote,
   Salad,
+  Snowflake,
   Sparkles,
   Tag,
   Trophy,
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { fmt, formatNumber, type Locale } from "@/i18n/config";
-import { getPublicPlans, getSiteContent, getTestimonials, type PublicPlan } from "@/lib/data/public";
+import { activeSeason, getPublicPlans, getSiteContent, getTestimonials, type PublicPlan } from "@/lib/data/public";
 import { Badge, EmptyState, Eyebrow } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { InstagramIcon, WhatsAppIcon } from "@/components/ui/brand-icons";
@@ -29,6 +30,7 @@ import { CountUp } from "@/components/motion/count-up";
 import { PHOTOS } from "@/lib/photos";
 import { PlanPicker } from "@/components/site/plan-picker";
 import { AccountSwap } from "@/components/site/account-swap";
+import { FestiveLights, SnowCrystal } from "@/components/site/festive";
 import { cn } from "@/lib/cn";
 
 type Dict = Awaited<ReturnType<typeof getI18n>>["t"];
@@ -56,6 +58,9 @@ export default async function HomePage() {
   const coachSrc = content.coach_photo?.en || PHOTOS.coach.src;
   const alt = (p: { ar: string; en: string }) => (locale === "ar" ? p.ar : p.en);
   const heroWords = L.heroTitle.split(" ");
+  // Seasonal effects (Settings → Seasons & occasions). Christmas: string lights, ice crystals, a greeting and a Volt hairline
+  const season = activeSeason(content);
+  const christmas = season === "christmas";
 
   return (
     <main>
@@ -73,11 +78,28 @@ export default async function HomePage() {
           />
         </div>
         <div className="hero-shade absolute inset-0" aria-hidden />
+        {christmas && (
+          <>
+            <SnowCrystal className="xmas-spin absolute -start-24 top-[14%] size-[380px] text-ink/[0.07] md:size-[520px]" />
+            <SnowCrystal className="xmas-spin absolute end-[6%] top-[30%] hidden size-[110px] text-accent/40 lg:block" />
+            <FestiveLights className="absolute inset-x-0 top-16" />
+          </>
+        )}
 
         <div className="hero-body container-site relative flex flex-1 flex-col justify-end pb-8 pt-24 md:pb-12">
           <div className="max-w-4xl">
+            {christmas && (
+              <p
+                className="hero-in mb-7 inline-flex items-center gap-2.5 rounded-full border border-ink/25 bg-carbon/30 py-1.5 ps-3 pe-4 text-[14px] text-ink backdrop-blur-sm"
+                style={d(80)}
+              >
+                <Snowflake className="size-4 shrink-0 text-accent" aria-hidden />
+                <span className="sr-only">{L.greetings.label}: </span>
+                {L.greetings.christmas}
+              </p>
+            )}
             <p className="hero-in mono-label flex items-center gap-3 text-ink" style={d(150)}>
-              <span className="h-px w-10 bg-ink" aria-hidden />
+              <span className={cn("h-px w-10", christmas ? "bg-volt" : "bg-ink")} aria-hidden />
               {L.heroEyebrow}
             </p>
             <h1 className="hero-title mt-6">

@@ -63,7 +63,7 @@ async function Profile() {
           <SectionTitle title={t.app.planGoal} ruled action={<Target className="size-5 text-ink-muted" />} />
           <dl className="divide-y divide-line">
             {kv(s.planType, me?.sub ? (locale === "ar" ? me.sub.plan.nameAr : me.sub.plan.nameEn) : null)}
-            {kv(s.goal, intake ? s.goals[intake.goal] : null)}
+            {kv(s.goal, intake?.goals.length ? intake.goals.map((g) => s.goals[g]).join("، ") : null)}
             {kv(s.targetWeight, intake ? `${formatNumber(intake.targetWeightKg, locale)} ${t.common.kg}` : null)}
             {kv(t.admin.colStatus, me?.sub ? (me.expired ? t.status.EXPIRED : t.status[me.sub.status]) : null)}
           </dl>
@@ -88,7 +88,7 @@ async function Profile() {
             {kv(s.experience, intake ? s.experiences[intake.experience] : null)}
             {kv(s.trainingPlace, intake ? s.places[intake.trainingPlace] : null)}
             {kv(s.trainingDays, intake?.trainingDays)}
-            {kv(s.meat, intake ? s.meats[intake.meatPreference] : null)}
+            {kv(s.meat, intake?.meatPreferences.length ? intake.meatPreferences.map((m) => s.meats[m]).join("، ") : null)}
             {kv(s.coffeeRate, intake ? s.coffeeRates[intake.coffeeRate] : null)}
           </dl>
           {intake?.experienceTypes.length ? (

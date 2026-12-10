@@ -208,8 +208,8 @@ try {
         job: ["موظفة", "طالبة جامعية", "ربة منزل", "معلمة"][n % 4],
         experience: ["BEGINNER", "ONE_YEAR", "TWO_YEARS"][n % 3], experienceTypes: [], trainingPlace: course === "home" ? "HOME" : "GYM",
         gymDuration: course === "home" ? null : "BETWEEN_30_60", trainingDays: course === "home" ? 3 : 4,
-        targetWeightKg: Math.round(startKg * 0.88), goal: n % 4 === 0 ? "FITNESS" : "FAT_LOSS",
-        coffeeRate: ["ONE", "TWO", "ZERO"][n % 3], meatPreference: ["CHICKEN", "MIXED", "FISH"][n % 3], canBuySupplements: n % 2 === 0,
+        targetWeightKg: Math.round(startKg * 0.88), goals: n % 4 === 0 ? ["FITNESS"] : ["FAT_LOSS"],
+        coffeeRate: ["ONE", "TWO", "ZERO"][n % 3], meatPreferences: [["CHICKEN", "MIXED", "FISH"][n % 3]], canBuySupplements: n % 2 === 0,
         injuries: n === 6 ? "ألم خفيف بالركبة اليمنى" : null,
       });
       // weight trend: one entry a week from start to now

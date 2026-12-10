@@ -235,25 +235,25 @@ model Intake {
   trainingDays    Int
 
   // Step 3
-  targetWeightKg     Float
-  goal               Goal
-  forbiddenFoods     String?
-  favoriteFoods      String?
-  coffeeRate         CoffeeRate
-  coffeeType         String?
-  meatPreference     MeatPreference
-  canBuySupplements  Boolean
+  targetWeightKg    Float
+  goals             Goal[]           @default([])
+  forbiddenFoods    String?
+  favoriteFoods     String?
+  coffeeRate        CoffeeRate
+  coffeeType        String?
+  meatPreferences   MeatPreference[] @default([])
+  canBuySupplements Boolean
 
   // Step 4
-  injuries        String?
-  armCm           Float?
-  waistCm         Float?
-  hipCm           Float?
-  legCm           Float?
-  supplementsNow  String?
-  dietHistory     String?
-  lastDiet        String?
-  eatingReason    String?
+  injuries       String?
+  armCm          Float?
+  waistCm        Float?
+  hipCm          Float?
+  legCm          Float?
+  supplementsNow String?
+  dietHistory    String?
+  lastDiet       String?
+  eatingReason   String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -273,16 +273,16 @@ model Attachment {
 // ───────────── Training ─────────────
 
 model Exercise {
-  id         String           @id @default(cuid())
-  nameAr     String
-  nameEn     String
-  type       String? // compound / isolation / cardio …
-  muscle     String
-  category   ExerciseCategory @default(GENERAL)
-  videoUrl   String?
-  thumbUrl   String?
-  notes      String?
-  createdAt  DateTime         @default(now())
+  id        String           @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  type      String? // compound / isolation / cardio …
+  muscle    String
+  category  ExerciseCategory @default(GENERAL)
+  videoUrl  String?
+  thumbUrl  String?
+  notes     String?
+  createdAt DateTime         @default(now())
 
   items CourseExercise[]
 
@@ -291,15 +291,15 @@ model Exercise {
 }
 
 model Course {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  isTemplate  Boolean  @default(true)
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  isTemplate   Boolean  @default(true)
   /// When copied for one trainee
   forProfileId String?  @db.Uuid
-  createdBy   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   days     CourseDay[]
   assigned Profile[]   @relation("AssignedCourse")
@@ -318,15 +318,15 @@ model CourseDay {
 }
 
 model CourseExercise {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   dayId      String
   day        CourseDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
   exerciseId String
-  exercise   Exercise @relation(fields: [exerciseId], references: [id])
+  exercise   Exercise  @relation(fields: [exerciseId], references: [id])
   order      Int
-  sets       Int      @default(3)
-  reps       String   @default("10-12")
-  restSec    Int      @default(60)
+  sets       Int       @default(3)
+  reps       String    @default("10-12")
+  restSec    Int       @default(60)
   notes      String?
 
   logs WorkoutLog[]
@@ -415,15 +415,15 @@ model WeightEntry {
 // ───────────── Challenges ─────────────
 
 model Challenge {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   titleAr   String
   titleEn   String
   descAr    String?
   descEn    String?
-  points    Int      @default(10)
-  isActive  Boolean  @default(true)
+  points    Int       @default(10)
+  isActive  Boolean   @default(true)
   endsAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   submissions ChallengeSubmission[]
 }

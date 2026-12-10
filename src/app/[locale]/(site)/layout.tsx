@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteHeaderWithAccount } from "@/components/site/site-header-account";
 import { PreviewBanner } from "@/components/ui/preview-banner";
+import { SeasonalEffects } from "@/components/site/seasonal";
 
 export default function SiteLayout({ children }: LayoutProps<"/[locale]">) {
   return (
@@ -14,6 +15,9 @@ export default function SiteLayout({ children }: LayoutProps<"/[locale]">) {
         <SiteHeaderWithAccount />
       </Suspense>
       {children}
+      <Suspense>
+        <SeasonalEffects />
+      </Suspense>
     </div>
   );
 }
