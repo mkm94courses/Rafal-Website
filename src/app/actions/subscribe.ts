@@ -6,13 +6,14 @@ import { db } from "@/lib/db";
 import { isPreview } from "@/lib/auth";
 import { STORAGE_BUCKET } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { intakeSchema, type FileKind, type IntakeInput } from "@/lib/validation/intake";
+import { clientIp, logSecurity, rateLimit } from "@/lib/security";
+import { FILE_KINDS, INTAKE_PATH, intakeSchema, type FileKind, type IntakeInput } from "@/lib/validation/intake";
 
 type Result<T> =
   | { ok: true; data: T }
   | {
       ok: false;
-      error: "preview" | "invalid" | "phone_taken" | "plan" | "server";
+      error: "preview" | "invalid" | "phone_taken" | "plan" | "server" | "rate";
       /** For "invalid": the form fields (or file kinds) that failed, so the form can point at them. */
       fields?: string[];
     };
@@ -24,14 +25,20 @@ export async function createUploadTargets(
   files: { kind: FileKind; ext: string }[],
 ): Promise<Result<{ kind: FileKind; path: string; token: string }[]>> {
   if (isPreview) return { ok: false, error: "preview" };
-  if (files.length === 0 || files.length > 30) return { ok: false, error: "invalid" };
+  if (!Array.isArray(files) || files.length === 0 || files.length > 30) return { ok: false, error: "invalid" };
+  // Public endpoint: caps how many upload batches one visitor can open (storage abuse / spam)
+  if (!(await rateLimit(`upload:${await clientIp()}`, 10, 60 * 60))) {
+    await logSecurity("rate_limited", { detail: "createUploadTargets" });
+    return { ok: false, error: "rate" };
+  }
   const folder = `intake/${randomUUID()}`;
   const storage = createSupabaseAdmin().storage.from(STORAGE_BUCKET);
   try {
     const out = await Promise.all(
       files.map(async (f, i) => {
-        const ext = f.ext.toLowerCase();
-        if (!ALLOWED_EXT.has(ext)) throw new Error("ext");
+        const ext = String(f?.ext ?? "").toLowerCase();
+        // The kind goes into the storage path: only known kinds, so no "../" or other folders
+        if (!ALLOWED_EXT.has(ext) || !FILE_KINDS.includes(f?.kind)) throw new Error("ext");
         const path = `${folder}/${f.kind.toLowerCase()}-${i}.${ext}`;
         const { data, error } = await storage.createSignedUploadUrl(path);
         if (error || !data) throw error ?? new Error("upload");
@@ -43,8 +50,6 @@ export async function createUploadTargets(
     return { ok: false, error: "server" };
   }
 }
-
-const INTAKE_PATH = /^intake\/[0-9a-f-]{36}\/[a-z_]+-\d+\.[a-z]+$/;
 
 /**
  * Delete intake uploads that never became part of a saved request (failed or abandoned submit),
@@ -64,6 +69,7 @@ async function removeOrphanUploads(paths: unknown) {
 export async function discardUploads(paths: string[]): Promise<void> {
   if (isPreview) return;
   try {
+    if (!(await rateLimit(`discard:${await clientIp()}`, 20, 60 * 60))) return;
     await removeOrphanUploads(paths);
   } catch {
     // best effort
@@ -72,6 +78,10 @@ export async function discardUploads(paths: string[]): Promise<void> {
 
 export async function submitSubscription(input: IntakeInput): Promise<Result<{ memberCode: number }>> {
   if (isPreview) return { ok: false, error: "preview" };
+  if (!(await rateLimit(`subscribe:${await clientIp()}`, 5, 60 * 60))) {
+    await logSecurity("rate_limited", { detail: "submitSubscription" });
+    return { ok: false, error: "rate" };
+  }
   const res = await saveSubscription(input);
   // A request that is not saved leaves nothing behind: its uploaded files are deleted too.
   if (!res.ok) {
@@ -92,6 +102,10 @@ async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode
   const plan = await db.plan.findUnique({ where: { slug: d.planSlug } });
   if (!plan || !plan.isActive) return { ok: false, error: "plan" };
   if (await db.profile.findUnique({ where: { phone: d.phone } })) return { ok: false, error: "phone_taken" };
+  // A file already linked to someone else's request can't be claimed by a new one
+  const allPaths = Object.values(d.files).flat();
+  if (await db.attachment.findFirst({ where: { path: { in: allPaths } }, select: { id: true } }))
+    return { ok: false, error: "invalid", fields: ["files"] };
 
   // No login yet: the admin reviews the file, then creates the trainee's username and password.
   try {
@@ -144,7 +158,7 @@ async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode
       const attachments = (Object.entries(d.files) as [FileKind, string[]][])
         .filter(([kind]) => kind !== "SUPPLEMENT" || d.canBuySupplements)
         .flatMap(([kind, paths]) =>
-        paths.filter((path) => path.startsWith("intake/")).map((path) => ({ profileId: p.id, kind, path })),
+        paths.map((path) => ({ profileId: p.id, kind, path })),
       );
       if (attachments.length) await tx.attachment.createMany({ data: attachments });
       await tx.weightEntry.create({ data: { profileId: p.id, weightKg: d.weightKg } });

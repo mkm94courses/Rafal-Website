@@ -4,6 +4,7 @@
 import readline from "node:readline";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
+import { dbSsl } from "../prisma/db-ssl.mjs";
 
 const { NEXT_PUBLIC_SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret, DIRECT_URL, DATABASE_URL } = process.env;
 if (!url || !secret || !(DIRECT_URL || DATABASE_URL)) {
@@ -43,7 +44,7 @@ const { data, error } = await supabase.auth.admin.createUser({
 });
 if (error) throw new Error("تعذّر إنشاء الحساب: " + error.message);
 
-const db = new pg.Client({ connectionString: DIRECT_URL || DATABASE_URL });
+const db = new pg.Client({ connectionString: DIRECT_URL || DATABASE_URL, ssl: dbSsl });
 await db.connect();
 try {
   await db.query(

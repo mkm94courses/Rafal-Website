@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Cairo, JetBrains_Mono, Michroma } from "next/font/google";
-import { dirOf, locales } from "@/i18n/config";
+import { notFound } from "next/navigation";
+import { locale as rootLocale } from "next/root-params";
+import { dirOf, isLocale, locales } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
 import { RevealObserver } from "@/components/motion/reveal-observer";
@@ -37,6 +39,9 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/[locale]">) {
+  // Only /ar and /en exist: anything else (/.env, /package.json, /wp-admin…) is a real 404, not the home page
+  const raw = await rootLocale();
+  if (!raw || !isLocale(raw)) notFound();
   const { locale, t } = await getI18n();
   // Open the connection to the photo host early so images start downloading sooner
   preconnect("https://images.unsplash.com");

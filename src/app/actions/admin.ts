@@ -6,21 +6,59 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertStaff, isPreview, normalizeUsername, USERNAME_RE, usernameToEmail } from "@/lib/auth";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { logSecurity } from "@/lib/security";
 import { isFoodCat } from "@/lib/food-cats";
 import { isSeason, LEGACY_CHRISTMAS_KEY, SEASON_KEY } from "@/lib/seasons";
 import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
-const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+/** Accepts only http(s) links (or a site path for photos); anything else (javascript:, data:…) is dropped. */
+function webUrl(raw: string, allowPath = false): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  if (allowPath && /^\/(?!\/)/.test(v)) return v;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+/** Server-side input limits: text is capped, numbers are kept in range, dates must be real dates. */
+const MAX_TEXT = 5000;
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim().slice(0, MAX_TEXT);
 const opt = (f: FormData, k: string) => str(f, k) || null;
-const int = (f: FormData, k: string, d = 0) => {
+const int = (f: FormData, k: string, d = 0, min = 0, max = 100_000) => {
   const n = Number(f.get(k));
-  return Number.isFinite(n) && str(f, k) !== "" ? n : d;
+  return Number.isFinite(n) && str(f, k) !== "" ? Math.min(max, Math.max(min, n)) : d;
 };
+const date = (f: FormData, k: string) => {
+  const v = str(f, k);
+  const t = v ? new Date(v) : null;
+  return t && !Number.isNaN(t.getTime()) ? t : null;
+};
+const EXERCISE_CATEGORIES: ExerciseCategory[] = ["GENERAL", "HOME", "INJURY", "STRETCH"];
 
 async function guard() {
   if (isPreview) return null;
-  return assertStaff();
+  try {
+    return await assertStaff();
+  } catch (e) {
+    // a signed-out visitor or a trainee calling an admin action directly
+    await logSecurity("unauthorized", { detail: "admin server action" });
+    throw e;
+  }
+}
+
+/** Prices, plans and the public site's content: the admin only, never a supervisor. */
+async function adminGuard() {
+  const staff = await guard();
+  if (!staff) return null;
+  if (staff.role !== "ADMIN") {
+    await logSecurity("unauthorized", { actorId: staff.id, detail: "supervisor called an admin-only action" });
+    return null;
+  }
+  return staff;
 }
 
 // ───────── Subscriptions ─────────
@@ -48,9 +86,7 @@ export async function subscriptionAction(formData: FormData) {
   } else if (action === "prepare") {
     await db.subscription.update({ where: { id }, data: { status: "PREPARING" } });
   } else if (action === "dates") {
-    const start = str(formData, "startDate");
-    const end = str(formData, "endDate");
-    await db.subscription.update({ where: { id }, data: { startDate: start ? new Date(start) : null, endDate: end ? new Date(end) : null } });
+    await db.subscription.update({ where: { id }, data: { startDate: date(formData, "startDate"), endDate: date(formData, "endDate") } });
   }
   refresh();
 }
@@ -132,14 +168,21 @@ export type LoginFormState = { ok?: boolean; error?: "username" | "taken" | "pas
  * The trainee file exists from sign-up; the login account is linked to it with the same id.
  */
 export async function setTraineeLogin(_: LoginFormState, formData: FormData): Promise<LoginFormState> {
-  if (!(await guard())) return { error: "server" };
+  const staff = await guard();
+  if (!staff) return { error: "server" };
   const profileId = str(formData, "profileId");
   const username = normalizeUsername(str(formData, "username"));
   const password = str(formData, "password");
   if (!USERNAME_RE.test(username)) return { error: "username" };
 
-  const profile = await db.profile.findUnique({ where: { id: profileId }, select: { id: true, username: true, fullName: true } });
-  if (!profile) return { error: "server" };
+  const profile = await db.profile.findUnique({ where: { id: profileId }, select: { id: true, username: true, fullName: true, role: true } });
+  // Only trainee accounts are managed here: a supervisor must never be able to take over the admin's
+  // (or another supervisor's) account by resetting its password.
+  if (!profile || profile.role !== "TRAINEE") {
+    await logSecurity("unauthorized", { actorId: staff.id, target: profileId, detail: "setTraineeLogin on a non-trainee account" });
+    return { error: "server" };
+  }
+  if (password.length > 128) return { error: "password" };
   const other = await db.profile.findUnique({ where: { username }, select: { id: true } });
   if (other && other.id !== profile.id) return { error: "taken" };
 
@@ -164,6 +207,7 @@ export async function setTraineeLogin(_: LoginFormState, formData: FormData): Pr
     if (error) return { error: error.code === "email_exists" ? "taken" : "server" };
   }
   await db.profile.update({ where: { id: profile.id }, data: { username } });
+  await logSecurity("trainee_login_set", { actorId: staff.id, target: username, detail: password ? "username + password" : "username" });
   refresh();
   return { ok: true };
 }
@@ -183,8 +227,8 @@ export async function saveExercise(formData: FormData) {
     nameEn: str(formData, "nameEn") || str(formData, "nameAr"),
     type: opt(formData, "type"),
     muscle: str(formData, "muscle"),
-    category: (str(formData, "category") || "GENERAL") as ExerciseCategory,
-    videoUrl: opt(formData, "videoUrl"),
+    category: EXERCISE_CATEGORIES.find((c) => c === str(formData, "category")) ?? "GENERAL",
+    videoUrl: webUrl(str(formData, "videoUrl")),
     notes: opt(formData, "notes"),
   };
   if (!data.nameAr || !data.muscle) return;
@@ -250,7 +294,7 @@ export async function addCourseItem(formData: FormData) {
   if (!exerciseId) return;
   const count = await db.courseExercise.count({ where: { dayId } });
   await db.courseExercise.create({
-    data: { dayId, exerciseId, order: count + 1, sets: int(formData, "sets", 3), reps: str(formData, "reps") || "10-12", restSec: int(formData, "restSec", 60), notes: opt(formData, "notes") },
+    data: { dayId, exerciseId, order: count + 1, sets: Math.round(int(formData, "sets", 3, 1, 50)), reps: str(formData, "reps").slice(0, 30) || "10-12", restSec: Math.round(int(formData, "restSec", 60, 0, 3600)), notes: opt(formData, "notes") },
   });
   refresh();
 }
@@ -275,10 +319,10 @@ export async function saveFood(formData: FormData) {
     nameAr: str(formData, "nameAr"),
     nameEn: str(formData, "nameEn") || str(formData, "nameAr"),
     category: str(formData, "category") || "protein",
-    kcal: int(formData, "kcal"),
-    protein: int(formData, "protein"),
-    carbs: int(formData, "carbs"),
-    fat: int(formData, "fat"),
+    kcal: int(formData, "kcal", 0, 0, 1000),
+    protein: int(formData, "protein", 0, 0, 100),
+    carbs: int(formData, "carbs", 0, 0, 100),
+    fat: int(formData, "fat", 0, 0, 100),
   };
   if (!data.nameAr) return;
   await db.foodSource.create({ data });
@@ -410,7 +454,7 @@ export async function addMealItem(formData: FormData) {
   if (!(await guard())) return;
   const foodSourceId = str(formData, "foodSourceId");
   if (!foodSourceId) return;
-  await db.dietMealItem.create({ data: { mealId: str(formData, "mealId"), foodSourceId, grams: int(formData, "grams", 100), note: opt(formData, "note") } });
+  await db.dietMealItem.create({ data: { mealId: str(formData, "mealId"), foodSourceId, grams: int(formData, "grams", 100, 0, 5000), note: opt(formData, "note") } });
   refresh();
 }
 
@@ -430,14 +474,13 @@ export async function deleteDiet(formData: FormData) {
 
 export async function saveChallenge(formData: FormData) {
   if (!(await guard())) return;
-  const endsAt = str(formData, "endsAt");
   const data = {
     titleAr: str(formData, "titleAr"),
     titleEn: str(formData, "titleEn") || str(formData, "titleAr"),
     descAr: opt(formData, "descAr"),
     descEn: opt(formData, "descEn"),
-    points: int(formData, "points", 10),
-    endsAt: endsAt ? new Date(endsAt) : null,
+    points: Math.round(int(formData, "points", 10, 0, 10_000)),
+    endsAt: date(formData, "endsAt"),
   };
   if (!data.titleAr) return;
   await db.challenge.create({ data });
@@ -462,17 +505,20 @@ export async function reviewSubmission(formData: FormData) {
 // ───────── Settings ─────────
 
 export async function saveSiteContent(formData: FormData) {
-  if (!(await guard())) return;
+  if (!(await adminGuard())) return;
   const keys = ["hero_sub", "coach_bio", "whatsapp", "phone", "email", "instagram", "stat_years", "stat_clients", "stat_mode", "hero_photo", "coach_photo"];
   const published = str(formData, "mode") !== "draft";
+  const photoKeys = new Set(["hero_photo", "coach_photo"]);
+  const value = (key: string, lang: "ar" | "en") => {
+    const v = str(formData, `${key}_${lang}`);
+    return photoKeys.has(key) ? (webUrl(v, true) ?? "") : v;
+  };
   await db.$transaction(
-    keys.map((key) =>
-      db.siteContent.upsert({
-        where: { key },
-        create: { key, valueAr: str(formData, `${key}_ar`), valueEn: str(formData, `${key}_en`) || str(formData, `${key}_ar`), published },
-        update: { valueAr: str(formData, `${key}_ar`), valueEn: str(formData, `${key}_en`) || str(formData, `${key}_ar`), published },
-      }),
-    ),
+    keys.map((key) => {
+      const valueAr = value(key, "ar");
+      const valueEn = value(key, "en") || valueAr;
+      return db.siteContent.upsert({ where: { key }, create: { key, valueAr, valueEn, published }, update: { valueAr, valueEn, published } });
+    }),
   );
   updateTag("site-content");
   refresh();
@@ -480,7 +526,7 @@ export async function saveSiteContent(formData: FormData) {
 
 /** Seasonal effects: one active season at a time, so turning one on turns the others off. Empty = none. */
 export async function setSeason(formData: FormData) {
-  if (!(await guard())) return;
+  if (!(await adminGuard())) return;
   const raw = str(formData, "season");
   const value = isSeason(raw) ? raw : "";
   await db.$transaction([
@@ -496,7 +542,7 @@ export async function setSeason(formData: FormData) {
 }
 
 export async function savePlan(formData: FormData) {
-  if (!(await guard())) return;
+  if (!(await adminGuard())) return;
   const schema = z.object({
     kind: z.enum(["SELF_GUIDED", "WEEKLY_FOLLOWUP", "DAILY_FOLLOWUP"]),
     nameAr: z.string().min(2),
@@ -529,7 +575,7 @@ export async function savePlan(formData: FormData) {
 }
 
 export async function togglePlan(formData: FormData) {
-  if (!(await guard())) return;
+  if (!(await adminGuard())) return;
   const p = await db.plan.findUnique({ where: { id: str(formData, "id") } });
   if (p) await db.plan.update({ where: { id: p.id }, data: { isActive: !p.isActive } });
   updateTag("plans");
@@ -537,31 +583,35 @@ export async function togglePlan(formData: FormData) {
 }
 
 export async function addSupervisor(formData: FormData) {
-  const staff = await guard();
-  if (!staff || staff.role !== "ADMIN") return;
+  const staff = await adminGuard();
+  if (!staff) return;
   const username = normalizeUsername(str(formData, "username"));
   const password = str(formData, "password");
   const fullName = str(formData, "fullName");
-  if (!USERNAME_RE.test(username) || password.length < 8 || !fullName) return;
+  if (!USERNAME_RE.test(username) || password.length < 8 || password.length > 128 || !fullName) return;
   if (await db.profile.findUnique({ where: { username } })) return;
   const { data, error } = await createSupabaseAdmin().auth.admin.createUser({ email: usernameToEmail(username), password, email_confirm: true });
   if (error || !data.user) return;
   await db.profile.create({ data: { id: data.user.id, fullName, username, role: "SUPERVISOR" } });
+  await logSecurity("supervisor_added", { actorId: staff.id, target: username });
   refresh();
 }
 
 // ───────── Success stories (home page "Results") ─────────
 
 export async function saveTestimonial(formData: FormData) {
-  if (!(await guard())) return;
-  const num = (k: string) => (str(formData, k) === "" ? null : Number(str(formData, k)));
+  if (!(await adminGuard())) return;
+  const num = (k: string) => {
+    const n = Number(str(formData, k));
+    return str(formData, k) === "" || !Number.isFinite(n) ? null : Math.min(1000, Math.max(0, n));
+  };
   const data = {
     name: str(formData, "name"),
     textAr: str(formData, "textAr"),
     textEn: str(formData, "textEn") || str(formData, "textAr"),
     beforeKg: num("beforeKg"),
     afterKg: num("afterKg"),
-    weeks: num("weeks"),
+    weeks: num("weeks") == null ? null : Math.round(num("weeks")!),
   };
   if (!data.name || !data.textAr) return;
   await db.testimonial.create({ data });
@@ -570,7 +620,7 @@ export async function saveTestimonial(formData: FormData) {
 }
 
 export async function deleteTestimonial(formData: FormData) {
-  if (!(await guard())) return;
+  if (!(await adminGuard())) return;
   await db.testimonial.delete({ where: { id: str(formData, "id") } }).catch(() => {});
   updateTag("testimonials");
   refresh();

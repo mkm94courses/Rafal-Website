@@ -101,7 +101,7 @@ export function LoginForm({ whatsapp }: { whatsapp: string }) {
 
       {state?.error && (
         <p key={attempt} role="alert" className="shake rounded-sm border border-danger/60 bg-danger-soft px-4 py-3 text-[15px] text-danger">
-          {state.error === "preview" ? t.auth.notConfigured : t.auth.invalid}
+          {state.error === "preview" ? t.auth.notConfigured : state.error === "rate" ? t.auth.rateLimited : t.auth.invalid}
         </p>
       )}
 

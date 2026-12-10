@@ -4,6 +4,7 @@
 // Every demo row is tagged: text ids start with "demo_", trainee ids start with "de300000-".
 // Demo trainees are profiles only — no login accounts are created.
 import pg from "pg";
+import { dbSsl } from "./db-ssl.mjs";
 
 const REMOVE = process.argv.includes("--remove");
 const conn = process.env.DIRECT_URL || process.env.DATABASE_URL;
@@ -11,7 +12,7 @@ if (!conn) {
   console.error("ناقص: DIRECT_URL أو DATABASE_URL داخل .env.local");
   process.exit(1);
 }
-const c = new pg.Client({ connectionString: conn });
+const c = new pg.Client({ connectionString: conn, ssl: dbSsl });
 await c.connect();
 
 async function removeDemo() {

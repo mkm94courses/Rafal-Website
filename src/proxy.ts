@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { defaultLocale, isLocale } from "@/i18n/config";
+import { SESSION_COOKIE_OPTIONS } from "@/lib/env";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey =
@@ -29,6 +30,7 @@ export async function proxy(request: NextRequest) {
   // 2) Keep the Supabase session fresh (only once Supabase is configured)
   if (supabaseUrl && supabaseKey) {
     const supabase = createServerClient(supabaseUrl, supabaseKey, {
+      cookieOptions: SESSION_COOKIE_OPTIONS,
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: (toSet) => {
@@ -49,7 +51,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (request.cookies.get("locale")?.value !== first) {
-    response.cookies.set("locale", first, { path: "/", maxAge: 60 * 60 * 24 * 365 });
+    response.cookies.set("locale", first, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
   }
   return response;
 }

@@ -7,6 +7,10 @@ const optNum = (min: number, max: number) =>
   z.preprocess((v) => (v === "" || v == null ? undefined : digits(v)), z.coerce.number().min(min).max(max).optional());
 const optText = z.string().trim().max(2000).optional().or(z.literal("").transform(() => undefined));
 
+/** Storage paths handed out by createUploadTargets: intake/<uuid>/<kind>-<n>.<ext> */
+export const INTAKE_PATH = /^intake\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[a-z_]+-\d+\.(jpg|jpeg|png|webp|heic|pdf)$/;
+const uploadPath = z.string().regex(INTAKE_PATH);
+
 export const intakeSchema = z
   .object({
     planSlug: z.string().min(1),
@@ -57,12 +61,12 @@ export const intakeSchema = z
     eatingReason: optText,
     // uploaded storage paths
     files: z.object({
-      RECEIPT: z.array(z.string()).min(1).max(1),
-      LAB_TEST: z.array(z.string()).max(6).default([]),
-      BODY_PHOTO: z.array(z.string()).max(8).default([]),
-      SUPPLEMENT: z.array(z.string()).max(4).default([]),
-      DIET_HISTORY: z.array(z.string()).max(6).default([]),
-      HOME_EQUIPMENT: z.array(z.string()).max(8).default([]),
+      RECEIPT: z.array(uploadPath).min(1).max(1),
+      LAB_TEST: z.array(uploadPath).max(6).default([]),
+      BODY_PHOTO: z.array(uploadPath).max(8).default([]),
+      SUPPLEMENT: z.array(uploadPath).max(4).default([]),
+      DIET_HISTORY: z.array(uploadPath).max(6).default([]),
+      HOME_EQUIPMENT: z.array(uploadPath).max(8).default([]),
     }),
   })
   .superRefine((d, ctx) => {
@@ -73,5 +77,6 @@ export const intakeSchema = z
 
 export type IntakeInput = z.input<typeof intakeSchema>;
 export type FileKind = keyof IntakeInput["files"];
+export const FILE_KINDS: readonly FileKind[] = ["RECEIPT", "LAB_TEST", "BODY_PHOTO", "SUPPLEMENT", "DIET_HISTORY", "HOME_EQUIPMENT"];
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;

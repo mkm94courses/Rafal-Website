@@ -14,6 +14,7 @@
     "db:seed": "node --env-file=.env.local prisma/seed.mjs",
     "typecheck": "tsc --noEmit",
     "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
+    "security:test": "node --env-file=.env.local scripts/security-test.mjs",
     "demo:seed": "node --env-file=.env.local prisma/demo.mjs",
     "demo:remove": "node --env-file=.env.local prisma/demo.mjs --remove"
   },

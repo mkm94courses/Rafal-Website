@@ -1,18 +1,28 @@
 import { db } from "@/lib/db";
 import { getCurrentProfile, isPreview } from "@/lib/auth";
+import { logSecurity } from "@/lib/security";
 
 /** Excel-friendly CSV export (UTF-8 BOM keeps Arabic readable in Excel). */
 export async function GET() {
   if (isPreview) return new Response("Not configured", { status: 503 });
   const me = await getCurrentProfile();
-  if (!me || me.role === "TRAINEE") return new Response("Unauthorized", { status: 401 });
+  if (!me || me.role === "TRAINEE") {
+    await logSecurity("unauthorized", { actorId: me?.id, detail: "subscribers CSV export" });
+    return new Response("Unauthorized", { status: 401 });
+  }
 
   const rows = await db.profile.findMany({
     where: { role: "TRAINEE" },
     include: { subscriptions: { orderBy: { createdAt: "desc" }, take: 1, include: { plan: true } }, intake: true },
     orderBy: { memberCode: "asc" },
   });
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // Names and regions are typed by the public in the sign-up form: a value starting with = + - @
+  // would run as a formula when the admin opens the file in Excel (CSV injection), so it is defused.
+  const esc = (v: unknown) => {
+    const s = String(v ?? "");
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const header = ["ID", "Name", "Phone", "Plan", "Status", "Start", "End", "Gender", "Age", "Weight", "Target", "Goal", "Region"];
   const lines = rows.map((p) => {
     const s = p.subscriptions[0];
@@ -38,6 +48,7 @@ export async function GET() {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="rafal-gym-subscribers.csv"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

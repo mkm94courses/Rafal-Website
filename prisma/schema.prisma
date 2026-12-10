@@ -465,3 +465,30 @@ model Testimonial {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 }
+
+// ───────────── Security ─────────────
+
+/// Fixed-window request counters (login, sign-up, uploads). Shared by every server instance.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+/// Audit trail of security-relevant events (failed logins, blocked requests, account changes).
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  type      String
+  ip        String?
+  /// Who did it (the signed-in profile), when known
+  actorId   String?  @db.Uuid
+  /// What it was about (a username, a profile id…)
+  target    String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([type, createdAt])
+}

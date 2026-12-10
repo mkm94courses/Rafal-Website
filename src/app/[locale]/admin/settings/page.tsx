@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Eye, EyeOff, Tag, UserCog } from "lucide-react";
+import { Eye, EyeOff, ShieldAlert, Tag, UserCog } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { formatIQD } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries/ar";
@@ -42,14 +42,20 @@ async function Settings() {
   const { locale, t } = await getI18n();
   const { staff, live } = await staffGate(locale);
   const a = t.admin;
-  const [plans, content, supervisors, stories] = live
-    ? await Promise.all([
-        db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { price: "asc" }] }),
-        db.siteContent.findMany(),
-        db.profile.findMany({ where: { role: { in: ["ADMIN", "SUPERVISOR"] } }, orderBy: { createdAt: "asc" } }),
-        db.testimonial.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] }),
-      ])
-    : [[], [], [], []];
+  const isAdmin = staff?.role === "ADMIN";
+  // Prices, plans, site content, seasons and success stories are the admin's (shown in preview for design review).
+  // Supervisors only get their own password here.
+  const canManage = !live || isAdmin;
+  const [plans, content, supervisors, stories, events] =
+    live && isAdmin
+      ? await Promise.all([
+          db.plan.findMany({ orderBy: [{ sortOrder: "asc" }, { price: "asc" }] }),
+          db.siteContent.findMany(),
+          db.profile.findMany({ where: { role: { in: ["ADMIN", "SUPERVISOR"] } }, orderBy: { createdAt: "asc" } }),
+          db.testimonial.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] }),
+          db.securityEvent.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
+        ])
+      : [[], [], [], [], []];
   const val = (key: string, l: "ar" | "en") => {
     const row = content.find((c) => c.key === key);
     return row ? (l === "ar" ? row.valueAr : row.valueEn) : "";
@@ -62,6 +68,10 @@ async function Settings() {
 
   return (
     <div className="grid gap-10">
+      {!canManage && <p className="card p-5 text-[15px] text-ink-muted">{a.adminOnlySettings}</p>}
+
+      {canManage && (
+        <>
       {/* ── Plans & prices ── */}
       <section>
         <SectionTitle ruled title={a.plansManage} />
@@ -204,6 +214,8 @@ async function Settings() {
           </form>
         </AddPanel>
       </section>
+        </>
+      )}
 
       {/* ── Supervisors (admin only) ── */}
       {staff?.role === "ADMIN" && (
@@ -244,6 +256,46 @@ async function Settings() {
               <SubmitButton className="sm:col-span-3 sm:justify-self-start">{a.addSupervisor}</SubmitButton>
             </form>
           </AddPanel>
+        </section>
+      )}
+
+      {/* ── Security log (admin only) ── */}
+      {isAdmin && (
+        <section>
+          <SectionTitle ruled title={a.security.title} />
+          <p className="-mt-2 mb-4 text-[15px] text-ink-muted">{a.security.sub}</p>
+          {events.length ? (
+            <ul className="card divide-y divide-line">
+              {events.map((e) => {
+                const label = a.security.types[e.type as keyof typeof a.security.types] ?? e.type;
+                const alarm = e.type === "unauthorized" || e.type === "login_blocked" || e.type === "rate_limited";
+                return (
+                  <li key={e.id} className="flex min-h-14 items-center gap-3 px-5 py-3">
+                    <ShieldAlert className={alarm ? "size-5 shrink-0 text-danger" : "size-5 shrink-0 text-ink-muted"} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">
+                        {label}
+                        {e.target && (
+                          <span dir="ltr" className="ms-2 font-mono text-[13px] text-ink-muted">
+                            {e.target}
+                          </span>
+                        )}
+                      </p>
+                      <Meta className="block truncate">
+                        <span dir="ltr">
+                          {e.createdAt.toLocaleString("en-GB", { timeZone: "Asia/Baghdad", dateStyle: "short", timeStyle: "short" })} · {e.ip ?? "—"}
+                          {e.detail ? ` · ${e.detail}` : ""}
+                        </span>
+                      </Meta>
+                    </div>
+                    <Badge tone={alarm ? "danger" : "muted"}>{alarm ? a.security.alert : a.security.info}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-[15px] text-ink-muted">{a.security.empty}</p>
+          )}
         </section>
       )}
 
