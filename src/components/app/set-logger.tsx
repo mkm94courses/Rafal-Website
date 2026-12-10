@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n/client";
 import { logSet } from "@/app/actions/trainee";
 import { cn } from "@/lib/cn";
 
-export function SetLogger({ itemId, sets, reps, readOnly }: { itemId: string; sets: number; reps: string; readOnly?: boolean }) {
+export function SetLogger({ itemId, sets, reps, targets, readOnly }: { itemId: string; sets: number; reps: string; targets?: string[]; readOnly?: boolean }) {
   const { t } = useI18n();
   const [rows, setRows] = useState(() => Array.from({ length: sets }, () => ({ reps: "", weight: "", done: false })));
   const [busy, setBusy] = useState<number | null>(null);
@@ -37,7 +37,7 @@ export function SetLogger({ itemId, sets, reps, readOnly }: { itemId: string; se
           <span className="font-mono text-[13px] text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
           <input
             inputMode="numeric"
-            placeholder={reps}
+            placeholder={targets?.[i] || reps}
             disabled={readOnly || r.done}
             value={r.reps}
             onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, reps: e.target.value.replace(/\D/g, "") } : x)))}

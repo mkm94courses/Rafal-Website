@@ -2,18 +2,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { ArrowLeft, Moon, Play } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { fmt } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
-import { addCourseDay, addCourseItem, deleteCourse, deleteCourseDay, deleteCourseItem, updateCourse } from "@/app/actions/admin";
+import { deleteCourse, updateCourse } from "@/app/actions/admin";
 import { AddPanel, F, Meta } from "@/components/admin/ui";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { Badge, EmptyState, Skeleton } from "@/components/ui/misc";
+import { Badge, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
-import { Select } from "@/components/ui/select";
+import { WorkoutPlanEditor } from "@/components/admin/workout-plan-editor";
+import { toEditorDays } from "@/lib/workout-sections";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -42,7 +43,6 @@ async function Builder({ params }: { params: PageProps<"/[locale]/admin/courses/
   ]);
   if (!course) notFound();
   const owner = course.forProfileId ? await db.profile.findUnique({ where: { id: course.forProfileId }, select: { id: true, fullName: true } }) : null;
-  const byMuscle = Map.groupBy(exercises, (e) => e.muscle);
   const exName = (e: { nameAr: string; nameEn: string }) => (locale === "ar" ? e.nameAr : e.nameEn);
 
   return (
@@ -91,117 +91,11 @@ async function Builder({ params }: { params: PageProps<"/[locale]/admin/courses/
         </form>
       </AddPanel>
 
-      {/* Days */}
-      {course.days.length === 0 && <EmptyState icon={Moon} title={a.noDays} />}
-      <ol className="grid gap-4">
-        {course.days.map((d) => (
-          <li key={d.id} className="card">
-            <div className="flex items-center gap-3 border-b border-line px-5 py-3">
-              <span className="metric text-[24px] leading-none text-ink-muted">{String(d.order).padStart(2, "0")}</span>
-              <h2 className="min-w-0 flex-1 truncate text-[20px]">{d.isRest ? t.app.restDay : d.title}</h2>
-              {d.isRest && <Moon className="size-5 text-ink-muted" />}
-              <form action={deleteCourseDay}>
-                <input type="hidden" name="id" value={d.id} />
-                <ConfirmSubmit iconOnly message={a.confirmDelete} label={t.common.delete} />
-              </form>
-            </div>
-
-            {!d.isRest && (
-              <div className="px-5 py-3">
-                {d.items.length === 0 ? (
-                  <p className="py-3 text-[15px] text-ink-muted">{a.noItems}</p>
-                ) : (
-                  <ul className="-mx-3 divide-y divide-line">
-                    {d.items.map((it, i) => (
-                      <li key={it.id} className="flex items-center gap-3 px-3 py-3">
-                        <Meta className="w-6 shrink-0">{String(i + 1).padStart(2, "0")}</Meta>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">{exName(it.exercise)}</p>
-                          <Meta className="block">
-                            <span dir="ltr">
-                              {it.sets} × {it.reps} · {it.restSec}s
-                            </span>
-                            {" · "}
-                            {it.exercise.muscle}
-                          </Meta>
-                          {it.notes && <p className="mt-1 text-[13px] text-ink-muted">{it.notes}</p>}
-                        </div>
-                        {it.exercise.videoUrl && (
-                          <a href={it.exercise.videoUrl} target="_blank" rel="noreferrer" className="grid size-11 place-items-center text-ink-muted hover:text-ink" aria-label={t.app.watchVideo}>
-                            <Play className="size-4" />
-                          </a>
-                        )}
-                        <form action={deleteCourseItem}>
-                          <input type="hidden" name="id" value={it.id} />
-                          <ConfirmSubmit iconOnly message={a.confirmDelete} label={t.common.delete} />
-                        </form>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <details className="group mt-2 border-t border-line pt-3">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-[15px] font-semibold [&::-webkit-details-marker]:hidden">
-                    <span className="text-ink-muted transition-transform duration-150 group-open:rotate-45">+</span>
-                    {a.addExercise}
-                  </summary>
-                  {exercises.length === 0 ? (
-                    <p className="pb-2 text-[15px] text-ink-muted">
-                      {a.emptyLibraryHint}{" "}
-                      <Link href={`/${locale}/admin/exercises`} className="underline underline-offset-4">
-                        {t.admin.nav.exercises}
-                      </Link>
-                    </p>
-                  ) : (
-                    <form action={addCourseItem} className="grid gap-4 pb-2 pt-2">
-                      <input type="hidden" name="dayId" value={d.id} />
-                      <F label={a.pickExercise}>
-                        <Select
-                          name="exerciseId"
-                          required
-                          placeholder={a.pickExercise}
-                          options={[...byMuscle].flatMap(([muscle, list]) => list.map((e) => ({ value: e.id, label: exName(e), group: muscle })))}
-                        />
-                      </F>
-                      <div className="grid grid-cols-3 gap-3">
-                        <F label={t.app.sets}>
-                          <input name="sets" type="number" min={1} max={20} defaultValue={3} dir="ltr" className="input font-mono" />
-                        </F>
-                        <F label={t.app.reps}>
-                          <input name="reps" defaultValue="10-12" dir="ltr" className="input font-mono" />
-                        </F>
-                        <F label={a.restSec}>
-                          <input name="restSec" type="number" min={0} step={15} defaultValue={60} dir="ltr" className="input font-mono" />
-                        </F>
-                      </div>
-                      <F label={a.notesLabel}>
-                        <input name="notes" className="input" />
-                      </F>
-                      <SubmitButton variant="secondary" className="justify-self-start">
-                        {t.common.add}
-                      </SubmitButton>
-                    </form>
-                  )}
-                </details>
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-
-      <AddPanel label={a.addDay} open={course.days.length === 0}>
-        <form action={addCourseDay} className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-          <input type="hidden" name="courseId" value={course.id} />
-          <F label={a.dayTitle}>
-            <input name="title" placeholder={a.dayTitlePh} className="input" />
-          </F>
-          <label className="flex min-h-12 items-center gap-3">
-            <input type="checkbox" name="isRest" />
-            {a.isRest}
-          </label>
-          <SubmitButton>{a.addDay}</SubmitButton>
-        </form>
-      </AddPanel>
+      <WorkoutPlanEditor
+        courseId={course.id}
+        initialDays={toEditorDays(course.days, locale)}
+        exercises={exercises.map((e) => ({ id: e.id, name: exName(e), muscle: e.muscle }))}
+      />
     </div>
   );
 }

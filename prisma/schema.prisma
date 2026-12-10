@@ -100,6 +100,13 @@ enum ExerciseCategory {
   STRETCH
 }
 
+/// The three stages of a training day, in order (warm up → workout → cardio)
+enum WorkoutSection {
+  WARMUP
+  WORKOUT
+  CARDIO
+}
+
 enum MealType {
   BREAKFAST
   SNACK
@@ -306,27 +313,32 @@ model Course {
 }
 
 model CourseDay {
-  id       String           @id @default(cuid())
-  courseId String
-  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  order    Int
-  title    String
-  isRest   Boolean          @default(false)
-  items    CourseExercise[]
+  id        String           @id @default(cuid())
+  courseId  String
+  course    Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  order     Int
+  title     String
+  isRest    Boolean          @default(false)
+  /// Set columns shown in each stage's table: [warm up, workout, cardio]
+  setCounts Int[]            @default([4, 4, 4])
+  items     CourseExercise[]
 
   @@index([courseId, order])
 }
 
 model CourseExercise {
-  id         String    @id @default(cuid())
+  id         String         @id @default(cuid())
   dayId      String
-  day        CourseDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  day        CourseDay      @relation(fields: [dayId], references: [id], onDelete: Cascade)
   exerciseId String
-  exercise   Exercise  @relation(fields: [exerciseId], references: [id])
+  exercise   Exercise       @relation(fields: [exerciseId], references: [id])
   order      Int
-  sets       Int       @default(3)
-  reps       String    @default("10-12")
-  restSec    Int       @default(60)
+  section    WorkoutSection @default(WORKOUT)
+  /// What the coach typed in each set cell (SET 1, SET 2 …), e.g. "12" or "12 × 20kg"
+  setValues  String[]       @default([])
+  sets       Int            @default(3)
+  reps       String         @default("10-12")
+  restSec    Int            @default(60)
   notes      String?
 
   logs WorkoutLog[]

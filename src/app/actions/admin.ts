@@ -8,8 +8,9 @@ import { assertStaff, isPreview, normalizeUsername, USERNAME_RE, usernameToEmail
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { logSecurity } from "@/lib/security";
 import { isFoodCat } from "@/lib/food-cats";
+import { MAX_SETS, SECTIONS, toEditorDays, type EditorDay } from "@/lib/workout-sections";
 import { isSeason, LEGACY_CHRISTMAS_KEY, SEASON_KEY } from "@/lib/seasons";
-import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
+import type { ExerciseCategory, MealType, WorkoutSection } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
 /** Accepts only http(s) links (or a site path for photos); anything else (javascript:, data:…) is dropped. */
@@ -106,7 +107,10 @@ async function deepCopyCourse(courseId: string, profileId: string | null) {
           order: d.order,
           title: d.title,
           isRest: d.isRest,
-          items: { create: d.items.map((i) => ({ exerciseId: i.exerciseId, order: i.order, sets: i.sets, reps: i.reps, restSec: i.restSec, notes: i.notes })) },
+          setCounts: d.setCounts,
+          items: {
+            create: d.items.map((i) => ({ exerciseId: i.exerciseId, order: i.order, section: i.section, setValues: i.setValues, sets: i.sets, reps: i.reps, restSec: i.restSec, notes: i.notes })),
+          },
         })),
       },
     },
@@ -303,6 +307,122 @@ export async function deleteCourseItem(formData: FormData) {
   if (!(await guard())) return;
   await db.courseExercise.delete({ where: { id: str(formData, "id") } });
   refresh();
+}
+
+// ───────── Workout plan editor (warm up / workout / cardio tables) ─────────
+
+const programSchema = z.object({
+  courseId: z.string().min(1).max(64),
+  locale: z.enum(["ar", "en"]),
+  /** Muscle label given to exercises the coach types in by hand, per stage, in the coach's language */
+  customMuscle: z.object({ WARMUP: z.string().max(40), WORKOUT: z.string().max(40), CARDIO: z.string().max(40) }),
+  days: z
+    .array(
+      z.object({
+        id: z.string().max(64).optional(),
+        setCounts: z.tuple([z.int().min(1).max(MAX_SETS), z.int().min(1).max(MAX_SETS), z.int().min(1).max(MAX_SETS)]),
+        rows: z
+          .array(
+            z.object({
+              id: z.string().max(64).optional(),
+              section: z.enum(SECTIONS),
+              exerciseId: z.string().max(64).optional(),
+              custom: z.string().trim().max(120).optional(),
+              values: z.array(z.string().max(40)).max(MAX_SETS),
+            }),
+          )
+          .max(120),
+      }),
+    )
+    .max(60),
+});
+export type ProgramInput = z.input<typeof programSchema>;
+export type ProgramResult = { ok: true; days: EditorDay[] } | { ok: false; error: "preview" | "invalid" | "server" };
+
+/**
+ * Saves every day of a course from the workout plan editor in one go.
+ * Rows and days keep their ids so the trainee's logged sets stay attached; only what the coach removed is deleted.
+ */
+export async function saveCourseProgram(input: ProgramInput): Promise<ProgramResult> {
+  if (isPreview) return { ok: false, error: "preview" };
+  await guard();
+  const parsed = programSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+  const { courseId, locale, days, customMuscle } = parsed.data;
+
+  try {
+    const course = await db.course.findUnique({ where: { id: courseId }, select: { days: { select: { id: true, items: { select: { id: true } } } } } });
+    if (!course) return { ok: false, error: "invalid" };
+
+    // Exercises typed by hand ("Add custom") join the library once, so they can get a video later.
+    const customs = [...new Set(days.flatMap((d) => d.rows.filter((r) => !r.exerciseId && r.custom).map((r) => `${r.section}\u0000${r.custom}`)))];
+    const customIds = new Map<string, string>();
+    for (const key of customs) {
+      const [section, name] = key.split("\u0000") as [WorkoutSection, string];
+      const found = await db.exercise.findFirst({
+        where: { OR: [{ nameEn: { equals: name, mode: "insensitive" } }, { nameAr: { equals: name, mode: "insensitive" } }] },
+        select: { id: true },
+      });
+      customIds.set(key, found?.id ?? (await db.exercise.create({ data: { nameAr: name, nameEn: name, muscle: customMuscle[section] || section } })).id);
+    }
+
+    const ownDays = new Map(course.days.map((d) => [d.id, new Set(d.items.map((i) => i.id))]));
+    const keptDays = new Set(days.flatMap((d) => (d.id && ownDays.has(d.id) ? [d.id] : [])));
+
+    await db.$transaction(
+      async (tx) => {
+        const gone = [...ownDays.keys()].filter((id) => !keptDays.has(id));
+        if (gone.length) await tx.courseDay.deleteMany({ where: { id: { in: gone } } });
+
+        for (const [i, d] of days.entries()) {
+          // stages in their fixed order, rows in table order; a row needs an exercise to be kept
+          const rows = SECTIONS.flatMap((sec) =>
+            d.rows.filter((r) => r.section === sec).flatMap((r) => {
+              const exerciseId = r.exerciseId || (r.custom ? customIds.get(`${r.section}\u0000${r.custom}`) : undefined);
+              return exerciseId ? [{ ...r, exerciseId }] : [];
+            }),
+          );
+          const dayData = { order: i + 1, setCounts: d.setCounts, isRest: rows.length === 0 };
+          const dayId = d.id && keptDays.has(d.id) ? d.id : null;
+          const id = dayId
+            ? (await tx.courseDay.update({ where: { id: dayId }, data: dayData, select: { id: true } })).id
+            : (await tx.courseDay.create({ data: { ...dayData, courseId, title: "" }, select: { id: true } })).id;
+
+          const ownItems = dayId ? ownDays.get(dayId)! : new Set<string>();
+          const keptItems = new Set(rows.flatMap((r) => (r.id && ownItems.has(r.id) ? [r.id] : [])));
+          const goneItems = [...ownItems].filter((x) => !keptItems.has(x));
+          if (goneItems.length) await tx.courseExercise.deleteMany({ where: { id: { in: goneItems } } });
+
+          for (const [order, r] of rows.entries()) {
+            const cols = d.setCounts[SECTIONS.indexOf(r.section)];
+            const setValues = Array.from({ length: cols }, (_, k) => (r.values[k] ?? "").trim());
+            const data = {
+              order: order + 1,
+              section: r.section,
+              exerciseId: r.exerciseId,
+              setValues,
+              sets: cols,
+              reps: (setValues.find(Boolean) ?? "").slice(0, 30),
+            };
+            if (r.id && keptItems.has(r.id)) await tx.courseExercise.update({ where: { id: r.id }, data });
+            else await tx.courseExercise.create({ data: { ...data, dayId: id } });
+          }
+        }
+        await tx.course.update({ where: { id: courseId }, data: { updatedAt: new Date() } });
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    );
+    const saved = await db.courseDay.findMany({
+      where: { courseId },
+      orderBy: { order: "asc" },
+      include: { items: { orderBy: { order: "asc" }, include: { exercise: { select: { nameAr: true, nameEn: true } } } } },
+    });
+    refresh();
+    return { ok: true, days: toEditorDays(saved, locale) };
+  } catch (e) {
+    console.error("saveCourseProgram", e);
+    return { ok: false, error: "server" };
+  }
 }
 
 export async function deleteCourse(formData: FormData) {
