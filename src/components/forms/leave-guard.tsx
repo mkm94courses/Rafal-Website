@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { House } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { buttonClass } from "@/components/ui/button";
+import { confirmDialog } from "@/components/ui/notify";
 
 /** Lets the sign-up form tell the top bar whether leaving would throw away what the trainee entered. */
 const Ctx = createContext<React.RefObject<boolean> | null>(null);
@@ -29,8 +30,18 @@ export function HomeExitButton() {
   return (
     <button
       type="button"
-      onClick={() => {
-        if (dirty?.current && !window.confirm(t.subscribe.leaveConfirm)) return;
+      onClick={async () => {
+        if (
+          dirty?.current &&
+          !(await confirmDialog({
+            title: t.notify.leaveTitle,
+            message: t.subscribe.leaveConfirm,
+            confirmLabel: t.notify.leaveOk,
+            cancelLabel: t.notify.leaveStay,
+            tone: "danger",
+          }))
+        )
+          return;
         router.push(`/${locale}`);
       }}
       className={buttonClass("secondary", "sm", "gap-2 px-3.5")}

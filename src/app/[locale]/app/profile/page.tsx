@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { FileText, Hash, Paperclip, Phone, Target } from "lucide-react";
+import { FileText, IdCard, Paperclip, Phone, Target } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
@@ -9,6 +9,7 @@ import { ChangePasswordForm, LogoutButton } from "@/components/app/account-forms
 import { LangSwitch } from "@/components/ui/lang-switch";
 import { WebsiteLink } from "@/components/ui/website-link";
 import { Badge, SectionTitle, Skeleton } from "@/components/ui/misc";
+import { memberId } from "@/lib/member-id";
 
 export default function ProfilePage() {
   return (
@@ -46,9 +47,9 @@ async function Profile() {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[28px]">{name}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[13px] text-ink-muted">
-            <span className="flex items-center gap-1">
-              <Hash className="size-3.5" />
-              {me ? me.profile.memberCode : "—"}
+            <span className="flex items-center gap-1" dir="ltr">
+              <IdCard className="size-3.5" />
+              {me ? memberId(me.profile.memberCode) : "—"}
             </span>
             <span className="flex items-center gap-1" dir="ltr">
               <Phone className="size-3.5" />

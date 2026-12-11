@@ -248,7 +248,7 @@ async function Settings() {
                 <input name="fullName" required className="input" />
               </F>
               <F label={a.login.username} hint={a.login.usernameHint}>
-                <input name="username" required dir="ltr" autoCapitalize="none" spellCheck={false} pattern="[a-z0-9._\-]{3,32}" className="input text-start font-mono" />
+                <input name="username" required dir="ltr" autoCapitalize="none" spellCheck={false} pattern="[a-z0-9._\-]{3,32}" data-hint={a.login.usernameHint} className="input text-start font-mono" />
               </F>
               <F label={a.login.password}>
                 <input name="password" type="password" required minLength={8} dir="ltr" autoComplete="new-password" className="input" />

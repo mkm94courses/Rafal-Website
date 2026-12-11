@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { TrendingDown, TrendingUp } from "lucide-react";
+import { TrendingDown, TrendingUp, Weight } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { dirOf, formatDate, formatNumber } from "@/i18n/config";
 import { db } from "@/lib/db";
@@ -64,7 +64,7 @@ async function Progress() {
             points={entries.map((e) => ({ v: e.weightKg, label: formatDate(e.date, locale) }))}
           />
         ) : (
-          <EmptyState icon={TrendingDown} title={t.app.noWeights} className="border-0" />
+          <EmptyState icon={Weight} title={t.app.noWeights} className="border-0" />
         )}
       </section>
 

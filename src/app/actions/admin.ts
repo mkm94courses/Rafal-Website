@@ -190,7 +190,10 @@ export async function assignProgram(formData: FormData) {
   refresh();
 }
 
-export type LoginFormState = { ok?: boolean; error?: "username" | "taken" | "password" | "server" } | undefined;
+export type LoginFormState = { ok?: boolean; error?: "username" | "taken" | "password" | "needPassword" | "server" } | undefined;
+
+/** Printable ASCII only: Latin letters, digits and symbols, no spaces or other scripts. */
+const PASSWORD_RE = /^[\x21-\x7E]{8,128}$/;
 
 /**
  * The admin creates (or changes) a trainee's username and password.
@@ -211,13 +214,20 @@ export async function setTraineeLogin(_: LoginFormState, formData: FormData): Pr
     await logSecurity("unauthorized", { actorId: staff.id, target: profileId, detail: "setTraineeLogin on a non-trainee account" });
     return { error: "server" };
   }
-  if (password.length > 128) return { error: "password" };
+  if (password && !PASSWORD_RE.test(password)) return { error: "password" };
   const other = await db.profile.findUnique({ where: { username }, select: { id: true } });
   if (other && other.id !== profile.id) return { error: "taken" };
 
   const auth = createSupabaseAdmin().auth.admin;
-  if (!profile.username) {
-    if (password.length < 8) return { error: "password" };
+  // Decide by the real sign-in account, not by profile.username: a profile can carry a username
+  // (imported or seeded data) without its Supabase account, and updating a missing account fails.
+  const { data: existing, error: lookupError } = await auth.getUserById(profile.id);
+  if (lookupError && lookupError.code !== "user_not_found") {
+    console.error("setTraineeLogin lookup failed", lookupError.code ?? lookupError.status);
+    return { error: "server" };
+  }
+  if (!existing?.user) {
+    if (!password) return { error: "needPassword" };
     const { error } = await auth.createUser({
       id: profile.id,
       email: usernameToEmail(username),
@@ -225,15 +235,20 @@ export async function setTraineeLogin(_: LoginFormState, formData: FormData): Pr
       email_confirm: true,
       user_metadata: { full_name: profile.fullName },
     });
-    if (error) return { error: error.code === "email_exists" ? "taken" : "server" };
+    if (error) {
+      console.error("setTraineeLogin create failed", error.code ?? error.status);
+      return { error: error.code === "email_exists" ? "taken" : error.code === "weak_password" ? "password" : "server" };
+    }
   } else {
-    if (password && password.length < 8) return { error: "password" };
     const { error } = await auth.updateUserById(profile.id, {
       email: usernameToEmail(username),
       email_confirm: true,
       ...(password ? { password } : {}),
     });
-    if (error) return { error: error.code === "email_exists" ? "taken" : "server" };
+    if (error) {
+      console.error("setTraineeLogin update failed", error.code ?? error.status);
+      return { error: error.code === "email_exists" ? "taken" : error.code === "weak_password" ? "password" : "server" };
+    }
   }
   await db.profile.update({ where: { id: profile.id }, data: { username } });
   await logSecurity("trainee_login_set", { actorId: staff.id, target: username, detail: password ? "username + password" : "username" });
@@ -300,14 +315,18 @@ export async function createCourse(formData: FormData) {
     if (!name) return;
     id = (await db.course.create({ data: { name, nameEn: opt(formData, "nameEn"), description: opt(formData, "description"), createdBy: staff.fullName } })).id;
   }
-  redirect(`/${locale}/admin/courses/${id}`);
+  // a blank course opens with its name card on top, so the coach names it first
+  redirect(`/${locale}/admin/courses/${id}${formData.get("fresh") === "1" ? "?new=1" : ""}`);
 }
 
 export async function updateCourse(formData: FormData) {
   if (!(await guard())) return;
   const name = str(formData, "name");
   if (!name) return;
-  await db.course.update({ where: { id: str(formData, "id") }, data: { name, nameEn: opt(formData, "nameEn"), description: opt(formData, "description") } });
+  const id = str(formData, "id");
+  await db.course.update({ where: { id }, data: { name, nameEn: opt(formData, "nameEn"), description: opt(formData, "description") } });
+  // first save of a new course: leave the "name it first" layout
+  if (formData.get("fresh") === "1") redirect(`/${str(formData, "locale") || "ar"}/admin/courses/${id}`);
   refresh();
 }
 

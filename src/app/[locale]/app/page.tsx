@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Apple, ArrowUpRight, CalendarDays, Clock3, Dumbbell, Flame, Hourglass, Play, Scale, Trophy } from "lucide-react";
+import { Apple, ArrowUpRight, CalendarDays, Clock3, Dumbbell, Flame, Hourglass, Play, Trophy, Weight } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { dayName, formatDate, formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
@@ -162,7 +162,7 @@ async function Home() {
 
       {/* Quick tiles */}
       <section className="grid grid-cols-2 border-y border-line sm:grid-cols-4">
-        <QuickTile href={`${base}/progress`} icon={Scale} label={t.app.quick.weight} value={lastWeight ? formatNumber(lastWeight.weightKg, "en") : "—"} unit={lastWeight ? t.common.kg : undefined} />
+        <QuickTile href={`${base}/progress`} icon={Weight} label={t.app.quick.weight} value={lastWeight ? formatNumber(lastWeight.weightKg, "en") : "—"} unit={lastWeight ? t.common.kg : undefined} />
         <QuickTile href={`${base}/diet`} icon={Apple} label={t.app.quick.diet} value={profile?.dietPlanId ? "✓" : "—"} />
         <QuickTile href={`${base}/challenges`} icon={Trophy} label={t.app.quick.points} value={formatNumber(points, "en")} />
         <QuickTile href={`${base}/train`} icon={Flame} label={t.app.monthWorkouts} value={formatNumber(done.size, "en")} />

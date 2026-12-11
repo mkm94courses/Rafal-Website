@@ -36,6 +36,46 @@ export function SectionTitle({ title, action, className, ruled }: { title: strin
   );
 }
 
+/**
+ * Main section heading: a volt icon chip, an optional mono index and a subtitle,
+ * so each part of a long page reads as its own block.
+ */
+export function SectionHead({
+  index,
+  icon: Icon,
+  title,
+  sub,
+  action,
+  id,
+  className,
+}: {
+  index?: string;
+  icon: LucideIcon;
+  title: string;
+  sub?: string;
+  action?: React.ReactNode;
+  id?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4", className)}>
+      <div className="flex min-w-0 items-center gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-md bg-volt text-on-volt">
+          <Icon className="size-6" />
+        </span>
+        <div className="min-w-0">
+          {index && <p className="mono-label text-accent">{index}</p>}
+          <h2 id={id} className="text-[22px] leading-tight font-bold md:text-[26px]">
+            {title}
+          </h2>
+          {sub && <p className="mt-0.5 text-[14px] text-ink-muted">{sub}</p>}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 /** Mono eyebrow: "01 — Programs" */
 export function Eyebrow({ children, index }: { children: React.ReactNode; index?: string }) {
   return (

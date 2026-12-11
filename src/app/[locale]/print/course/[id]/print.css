@@ -24,6 +24,10 @@
   font-size-adjust: none;
   letter-spacing: 0;
 }
+/* Arabic sheets: Cairo for numbers too */
+.pp-root[data-locale="ar"] :is(.pp-mono, .pp-set) {
+  font-family: var(--font-cairo), system-ui, sans-serif;
+}
 .pp-muted {
   color: var(--pp-muted);
 }

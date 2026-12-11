@@ -24,15 +24,15 @@ import { WebsiteLink } from "@/components/ui/website-link";
 import { cn } from "@/lib/cn";
 
 const all = [
-  { key: "dashboard", href: "", icon: LayoutDashboard },
-  { key: "subscribers", href: "/subscribers", icon: Users },
-  { key: "courses", href: "/courses", icon: BookOpen },
-  { key: "exercises", href: "/exercises", icon: Dumbbell },
-  { key: "nutrition", href: "/nutrition", icon: Salad },
-  { key: "foods", href: "/foods", icon: Wheat },
-  { key: "challenges", href: "/challenges", icon: Target },
-  { key: "analytics", href: "/analytics", icon: ChartColumnIncreasing },
-  { key: "settings", href: "/settings", icon: Settings },
+  { key: "dashboard", href: "", icon: LayoutDashboard, group: "main" },
+  { key: "subscribers", href: "/subscribers", icon: Users, group: "main" },
+  { key: "courses", href: "/courses", icon: BookOpen, group: "training" },
+  { key: "exercises", href: "/exercises", icon: Dumbbell, group: "training" },
+  { key: "challenges", href: "/challenges", icon: Target, group: "training" },
+  { key: "nutrition", href: "/nutrition", icon: Salad, group: "nutrition" },
+  { key: "foods", href: "/foods", icon: Wheat, group: "nutrition" },
+  { key: "analytics", href: "/analytics", icon: ChartColumnIncreasing, group: "reports" },
+  { key: "settings", href: "/settings", icon: Settings, group: "system" },
 ] as const;
 const primary = ["dashboard", "subscribers", "courses", "nutrition"];
 
@@ -62,7 +62,15 @@ function AdminNavView({ pathname }: { pathname: string | null }) {
     <>
       <Sidebar
         sub={a(t)}
-        items={all.map((it) => ({ key: it.key, href: base + it.href, label: t.admin.nav[it.key], icon: it.icon, active: isActive(it.href) }))}
+        items={all.map((it) => ({
+          key: it.key,
+          href: base + it.href,
+          label: t.admin.nav[it.key],
+          icon: it.icon,
+          active: isActive(it.href),
+          group: it.group,
+          groupLabel: t.admin.navGroups[it.group],
+        }))}
         footer={<LogoutButton buttonClassName="collapsed:px-0" />}
       />
 
@@ -118,10 +126,16 @@ function AdminNavView({ pathname }: { pathname: string | null }) {
             <nav className="grid divide-y divide-line border-y border-line">
               {all
                 .filter((i) => !primary.includes(i.key))
-                .map((it) => {
+                .map((it, i, list) => {
                   const Icon = it.icon;
                   const active = isActive(it.href);
-                  return (
+                  const label = (i === 0 || list[i - 1].group !== it.group) && t.admin.navGroups[it.group];
+                  return [
+                    label && (
+                      <p key={`g-${it.group}`} className="mono-label pt-4 pb-2 text-ink-muted">
+                        {label}
+                      </p>
+                    ),
                     <Link
                       key={it.key}
                       href={base + it.href}
@@ -131,8 +145,8 @@ function AdminNavView({ pathname }: { pathname: string | null }) {
                       <Icon className="size-5 text-ink-muted" />
                       <span className="flex-1">{t.admin.nav[it.key]}</span>
                       <ChevronRight className="rtl-flip size-5 text-ink-muted" />
-                    </Link>
-                  );
+                    </Link>,
+                  ];
                 })}
               <WebsiteLink onClick={() => setMore(false)} />
             </nav>

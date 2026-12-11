@@ -274,6 +274,17 @@
     letter-spacing: -0.01em;
     line-height: 1.15;
   }
+  /* Arabic words inside English pages (language switch, member names…) are Cairo too */
+  html[lang="en"] [lang="ar"] {
+    font-family: var(--font-arabic);
+    font-size-adjust: none;
+    letter-spacing: 0;
+  }
+  /* Arabic: Cairo everywhere, numbers, labels and Latin words included (no Michroma / JetBrains Mono) */
+  html[lang="ar"] {
+    --font-sans: var(--font-arabic);
+    --font-mono: var(--font-arabic);
+  }
   html[lang="ar"] body {
     font-family: var(--font-arabic);
     font-size: 18px;
@@ -538,6 +549,119 @@ dialog.confirm::backdrop {
 }
 .floating:not([data-sheet])::backdrop {
   background: transparent;
+}
+
+/* Toasts (components/ui/notify.tsx): the site's own top-of-screen messages, in the top layer */
+.toaster {
+  position: fixed;
+  inset: max(12px, env(safe-area-inset-top)) 0 auto 0;
+  margin: 0 auto;
+  width: min(calc(100vw - 24px), 420px);
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.toaster:popover-open {
+  display: flex;
+}
+.toast {
+  animation: toast-in 280ms var(--ease-out-soft) both;
+}
+.toast[data-leaving] {
+  animation: toast-out 180ms ease-in both;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+    scale: 0.97;
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    translate: 0 -10px;
+    scale: 0.97;
+  }
+}
+
+/* Hover tooltips (components/ui/tooltip-layer.tsx): replace the browser's title box */
+.tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: tip-in 160ms var(--ease-out-soft) both;
+}
+.tooltip[data-below] {
+  animation-name: tip-in-below;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@keyframes tip-in-below {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    animation: none;
+  }
+}
+
+/* A field the browser found invalid on submit (the native bubble is replaced by a toast) */
+[data-invalid],
+[data-invalid]:focus,
+[data-invalid]:hover {
+  border-color: var(--danger) !important;
+}
+[data-invalid]:focus-visible {
+  outline-color: var(--danger);
+}
+[data-shake] {
+  animation: field-shake 320ms ease-in-out;
+}
+@keyframes field-shake {
+  20%,
+  60% {
+    translate: -5px 0;
+  }
+  40%,
+  80% {
+    translate: 5px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast[data-leaving] {
+    animation-duration: 1ms;
+  }
+  [data-shake] {
+    animation: none;
+  }
 }
 
 /* Checkbox: volt square with a carbon tick (the browser's default box is gone) */

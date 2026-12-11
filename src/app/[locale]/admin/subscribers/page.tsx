@@ -24,6 +24,7 @@ import { StatusPill, subState } from "@/components/admin/status-badge";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { memberId } from "@/lib/member-id";
 
 const DAY = 86_400_000;
 type SP = PageProps<"/[locale]/admin/subscribers">["searchParams"];
@@ -232,7 +233,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{p.fullName}</p>
                     <p className="truncate text-[13px] text-ink-muted">
-                      <span className="font-mono">#{p.memberCode}</span> · {planName(s)}
+                      <span className="font-mono" dir="ltr">{memberId(p.memberCode)}</span> · {planName(s)}
                     </p>
                   </div>
                   <StatusPill sub={s} t={t} />
@@ -274,10 +275,12 @@ async function List({ searchParams }: { searchParams: SP }) {
                     <Link href={`${base}/${p.id}`} className="flex items-center gap-3">
                       <Avatar name={p.fullName} className="size-10 text-[16px]" />
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold group-hover:underline group-hover:underline-offset-4">{p.fullName}</span>
-                        <span className="block font-mono text-[12px] text-ink-muted" dir="ltr">
-                          #{p.memberCode}
-                          {p.phone ? ` · ${p.phone}` : ""}
+                        <span className="block truncate font-semibold">{p.fullName}</span>
+                        <span className="block font-mono text-[12px] text-ink-muted">
+                          <span dir="ltr">
+                            {memberId(p.memberCode)}
+                            {p.phone ? ` · ${p.phone}` : ""}
+                          </span>
                         </span>
                       </span>
                     </Link>

@@ -18,26 +18,31 @@ export async function getDashboard() {
   const soon = new Date(now.getTime() + 7 * DAY);
   const weekAgo = new Date(now.getTime() - 7 * DAY);
 
-  const [active, expiring, renewals, fresh, expired, toPrepare, plans, logs, recentRenewals, activeProfiles] = await Promise.all([
+  const expiredWhere = { OR: [{ status: "EXPIRED" as const }, { status: "ACTIVE" as const, endDate: { lt: now } }] };
+  const prepareWhere = { status: { in: ["PENDING" as const, "PREPARING" as const] } };
+  const [active, expiring, renewals, fresh, expired, toPrepare, plans, logs, recentRenewals, activeProfiles, expiredCount, prepareCount] = await Promise.all([
     db.subscription.count({ where: { status: "ACTIVE", endDate: { gte: now } } }),
     db.subscription.count({ where: { status: "ACTIVE", endDate: { gte: now, lte: soon } } }),
     db.renewalRequest.count({ where: { status: "OPEN" } }),
     db.subscription.count({ where: { status: "PENDING" } }),
     db.subscription.findMany({
-      where: { OR: [{ status: "EXPIRED" }, { status: "ACTIVE", endDate: { lt: now } }] },
+      where: expiredWhere,
       include: { profile: true },
       take: 5,
       orderBy: { endDate: "desc" },
     }),
-    db.subscription.findMany({ where: { status: { in: ["PENDING", "PREPARING"] } }, include: { profile: true, plan: true }, take: 6, orderBy: { createdAt: "asc" } }),
+    db.subscription.findMany({ where: prepareWhere, include: { profile: true, plan: true }, take: 6, orderBy: { createdAt: "asc" } }),
     db.plan.findMany({ include: { _count: { select: { subscriptions: { where: { status: "ACTIVE" } } } } }, orderBy: { sortOrder: "asc" } }),
     db.workoutLog.findMany({ where: { loggedAt: { gte: weekAgo } }, select: { loggedAt: true, profileId: true } }),
     db.renewalRequest.findMany({ where: { status: "OPEN" }, include: { profile: true, plan: true }, take: 5, orderBy: { createdAt: "desc" } }),
     db.subscription.findMany({ where: { status: "ACTIVE", endDate: { gte: now } }, select: { profileId: true, profile: true } }),
+    db.subscription.count({ where: expiredWhere }),
+    db.subscription.count({ where: prepareWhere }),
   ]);
 
   const loggedRecently = new Set(logs.map((l) => l.profileId));
-  const inactive = activeProfiles.filter((s) => !loggedRecently.has(s.profileId)).slice(0, 5);
+  const inactiveAll = activeProfiles.filter((s) => !loggedRecently.has(s.profileId));
+  const inactive = inactiveAll.slice(0, 5);
 
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now.getTime() - (6 - i) * DAY);
@@ -45,5 +50,17 @@ export async function getDashboard() {
     return { key, weekday: d.getDay(), count: new Set(logs.filter((l) => l.loggedAt.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" }) === key).map((l) => l.profileId)).size };
   });
 
-  return { active, expiring, renewals, fresh, expired, toPrepare, plans, week, recentRenewals, inactive };
+  return {
+    active,
+    expiring,
+    renewals,
+    fresh,
+    expired,
+    toPrepare,
+    plans,
+    week,
+    recentRenewals,
+    inactive,
+    counts: { renewals, prepare: prepareCount, expired: expiredCount, inactive: inactiveAll.length },
+  };
 }

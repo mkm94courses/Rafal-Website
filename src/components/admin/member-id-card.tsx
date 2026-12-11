@@ -3,6 +3,7 @@ import { formatDate, localName } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries/ar";
 import { LogoMark } from "@/components/ui/logo";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { memberId } from "@/lib/member-id";
 
 type Props = {
   locale: Locale;
@@ -18,12 +19,12 @@ type Props = {
 };
 
 /**
- * The subscriber's membership card: a credit-card-shaped identity, drawn after the
+ * The trainee's ID card: a credit-card-shaped identity, drawn after the
  * "ID card" mark (portrait on one side, details as lines on the other).
  */
 export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
   const a = t.admin;
-  const code = `RG-${String(member.memberCode).padStart(5, "0")}`;
+  const code = memberId(member.memberCode);
   const date = (d?: Date | null) => (d ? formatDate(d, locale) : "—");
 
   return (
@@ -34,12 +35,9 @@ export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
 
       <div className="flex h-full flex-col p-4 sm:p-5">
         {/* Brand row */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2">
-            <LogoMark className="h-5" />
-            <span className="text-[14px] font-bold">{brand}</span>
-          </span>
-          <span className="mono-label text-ink-muted">{a.memberCard}</span>
+        <div className="flex items-center gap-2">
+          <LogoMark className="h-5" />
+          <span className="text-[14px] font-bold">{brand}</span>
         </div>
         <span className="mt-3 h-[2px] w-12 rounded-full bg-volt" aria-hidden />
 

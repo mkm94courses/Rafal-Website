@@ -18,7 +18,9 @@ export function SubmitButton({ children, variant = "primary", size = "md", class
   const { pending } = useFormStatus();
   return (
     <button type="submit" disabled={pending} className={buttonClass(variant, size, className)} {...rest}>
-      {pending ? <Loader2 className="size-4 animate-spin" /> : children}
+      {/* children sit in a layout-neutral span: extensions that rewrite bare text nodes
+          (translation, password managers) would otherwise break React swapping in the spinner */}
+      {pending ? <Loader2 className="size-4 animate-spin" /> : <span className="contents">{children}</span>}
     </button>
   );
 }

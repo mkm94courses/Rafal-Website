@@ -11,6 +11,7 @@ import { FitPages, PrintToolbar } from "@/components/print/print-tools";
 import { normalizeTargets, rowValues, SECTION_COLORS, SECTIONS, type Muscle, type Section } from "@/lib/workout-sections";
 import { dayLayout, trainingMonth } from "@/lib/print-layout";
 import "./print.css";
+import { memberId } from "@/lib/member-id";
 
 /** The tab title is also the PDF's default file name: "Workout plan — Name — Course". */
 export async function generateMetadata({ params, searchParams }: PageProps<"/[locale]/print/course/[id]">): Promise<Metadata> {
@@ -32,7 +33,6 @@ export default function PrintCoursePage(props: PageProps<"/[locale]/print/course
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-const memberId = (code: number) => `RG-${String(code).padStart(5, "0")}`;
 const num = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
 async function PrintCourse({ params, searchParams }: PageProps<"/[locale]/print/course/[id]">) {

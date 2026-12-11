@@ -7,12 +7,15 @@ import { getI18n } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
 import { RevealObserver } from "@/components/motion/reveal-observer";
 import { PageLoader } from "@/components/motion/page-loader";
+import { Notifier } from "@/components/ui/notify";
+import { TooltipLayer } from "@/components/ui/tooltip-layer";
 import { preconnect } from "react-dom";
 import "../globals.css";
 
 // Type: Michroma (English, user's choice) · JetBrains Mono (data, brand) · Cairo (Arabic, user's choice)
-const michroma = Michroma({ weight: "400", subsets: ["latin"], variable: "--font-michroma", display: "swap" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
+// No auto Arial fallback: Arial carries Arabic glyphs, which would beat Cairo for Arabic words on English pages
+const michroma = Michroma({ weight: "400", subsets: ["latin"], variable: "--font-michroma", display: "swap", adjustFontFallback: false });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap", adjustFontFallback: false });
 const cairo = Cairo({ subsets: ["arabic", "latin"], variable: "--font-cairo", display: "swap" });
 
 export function generateStaticParams() {
@@ -50,6 +53,8 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
       <body className="min-h-dvh">
         <I18nProvider locale={locale} t={t}>
           {children}
+          <Notifier />
+          <TooltipLayer />
         </I18nProvider>
         <RevealObserver />
         <PageLoader name={t.brand.name} label={t.common.loading.replace(/…$/, "")} />

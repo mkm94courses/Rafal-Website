@@ -25,7 +25,18 @@ const blankDay = (counts: [number, number, number]): KDay => ({
   rows: Object.fromEntries(SECTIONS.map((s, i) => [s, [{ ...emptyRow(counts[i]), key: uid() }]])) as KDay["rows"],
 });
 
-export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { courseId: string; initialDays: EditorDay[]; exercises: LibExercise[] }) {
+export function WorkoutPlanEditor({
+  courseId,
+  initialDays,
+  exercises,
+  showTitle = true,
+}: {
+  courseId: string;
+  initialDays: EditorDay[];
+  exercises: LibExercise[];
+  /** Off when the page already titles this section. */
+  showTitle?: boolean;
+}) {
   const { t, locale } = useI18n();
   const p = t.admin.workoutPlan;
   const [days, setDays] = useState<KDay[]>(() => (initialDays.length ? withKeys(initialDays) : [blankDay([4, 4, 4])]));
@@ -147,8 +158,8 @@ export function WorkoutPlanEditor({ courseId, initialDays, exercises }: { course
   return (
     <section className="card flex flex-col p-4 md:p-6" aria-label={p.title}>
       {/* Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">{p.title}</h2>
+      <div className={cn("mb-4 flex flex-wrap items-center gap-3", showTitle ? "justify-between" : "justify-end")}>
+        {showTitle && <h2 className="text-xl font-bold">{p.title}</h2>}
         <div className="flex items-center gap-3">
           <span className={cn("text-[13px]", status === "error" ? "text-[#ff4c4c]" : "text-ink-muted")} aria-live="polite">
             {status === "error" ? p.error : status === "saved" && !dirty ? p.saved : dirty ? p.unsaved : ""}

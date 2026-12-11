@@ -7,16 +7,20 @@ import { fmt } from "@/i18n/config";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/ui/brand-icons";
 import { buttonClass } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 
 /** Admin sets the trainee's username + password (trainees never self-register a password). */
 export function LoginAccountForm({
   profileId,
   username,
+  hasAccount,
   fullName,
   phone,
 }: {
   profileId: string;
   username: string | null;
+  /** The Supabase sign-in account exists (a profile username alone doesn't mean it does). */
+  hasAccount: boolean;
   fullName: string;
   phone: string | null;
 }) {
@@ -25,7 +29,11 @@ export function LoginAccountForm({
   const [state, action, pending] = useActionState(setTraineeLogin, undefined);
   const [show, setShow] = useState(false);
   const [value, setValue] = useState(username ?? "");
-  const current = state?.ok ? value : username;
+  const [password, setPassword] = useState("");
+  // English only: anything else (Arabic letters, spaces…) is dropped as it is typed, and the hint turns red
+  const [userWarn, setUserWarn] = useState(false);
+  const [passWarn, setPassWarn] = useState(false);
+  const current = state?.ok ? value : hasAccount ? username : null;
 
   const waText = current
     ? fmt(L.message, { name: fullName.split(" ")[0], username: current, url: `${typeof window !== "undefined" ? window.location.origin : ""}/${locale}/login` })
@@ -34,7 +42,7 @@ export function LoginAccountForm({
 
   return (
     <div className="grid gap-4">
-      {!username && <p className="rounded-sm bg-surface-sunken px-3 py-2 text-[15px] text-ink-muted">{L.none}</p>}
+      {!hasAccount && <p className="rounded-sm bg-surface-sunken px-3 py-2 text-[15px] text-ink-muted">{L.none}</p>}
       <form action={action} className="grid gap-4">
         <input type="hidden" name="profileId" value={profileId} />
         <div>
@@ -50,10 +58,18 @@ export function LoginAccountForm({
             autoCapitalize="none"
             spellCheck={false}
             value={value}
-            onChange={(e) => setValue(e.target.value.toLowerCase().replace(/\s/g, ""))}
+            lang="en"
+            inputMode="email"
+            onBlur={() => setUserWarn(false)}
+            onChange={(e) => {
+              const raw = e.target.value.toLowerCase();
+              const clean = raw.replace(/[^a-z0-9._-]/g, "");
+              if (clean !== raw) setUserWarn(true);
+              setValue(clean);
+            }}
             className="input text-start font-mono"
           />
-          <p className="mt-1.5 text-[13px] text-ink-muted">{L.usernameHint}</p>
+          <p className={cn("mt-1.5 text-[13px]", userWarn ? "font-semibold text-danger" : "text-ink-muted")}>{L.usernameHint}</p>
         </div>
         <div>
           <label className="label" htmlFor="login-password">
@@ -66,8 +82,20 @@ export function LoginAccountForm({
               type={show ? "text" : "password"}
               dir="ltr"
               autoComplete="new-password"
-              required={!username}
+              autoCapitalize="none"
+              spellCheck={false}
+              lang="en"
+              required={!hasAccount}
               minLength={8}
+              maxLength={128}
+              onBlur={() => setPassWarn(false)}
+              value={password}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const clean = raw.replace(/[^\x21-\x7E]/g, "");
+                if (clean !== raw) setPassWarn(true);
+                setPassword(clean);
+              }}
               className="input pe-12 text-start"
             />
             <button
@@ -79,7 +107,10 @@ export function LoginAccountForm({
               {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
             </button>
           </div>
-          {username && <p className="mt-1.5 text-[13px] text-ink-muted">{L.passwordKeep}</p>}
+          <p className={cn("mt-1.5 text-[13px]", passWarn ? "font-semibold text-danger" : "text-ink-muted")}>
+            {L.passwordHint}
+            {hasAccount && <span className="text-ink-muted"> · {L.passwordKeep}</span>}
+          </p>
         </div>
 
         {state?.error && (
@@ -90,13 +121,15 @@ export function LoginAccountForm({
         {state?.ok && (
           <p role="status" className="flex items-center gap-2 text-[15px] text-success">
             <Check className="size-5" />
-            {L.saved}
+            <span>{L.saved}</span>
           </p>
         )}
 
         <Button type="submit" variant="secondary" disabled={pending}>
+          {/* text in its own span: translation / password-manager extensions rewrite bare text nodes,
+              which breaks React inserting the spinner next to them */}
           {pending && <Loader2 className="size-5 animate-spin" />}
-          {username ? L.save : L.create}
+          <span>{hasAccount ? L.save : L.create}</span>
         </Button>
       </form>
 
