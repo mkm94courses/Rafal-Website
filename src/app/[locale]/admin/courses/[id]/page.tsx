@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
+import { muscleOf } from "@/lib/muscles";
 import { formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
@@ -148,7 +149,7 @@ async function Builder({ params, searchParams }: { params: Props["params"]; sear
               {owner ? (
                 <Link
                   href={`/${locale}/admin/subscribers/${owner.id}`}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-sm bg-volt-soft px-2 py-1 text-[13px] font-semibold text-accent hover:underline"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-sm bg-volt-soft px-2 py-1 text-[13px] font-semibold text-accent transition-colors duration-150 hover:bg-volt-soft/60"
                 >
                   <UserRound className="size-3.5 shrink-0" />
                   <span className="truncate">
@@ -247,7 +248,7 @@ async function Builder({ params, searchParams }: { params: Props["params"]; sear
           courseId={course.id}
           showTitle={false}
           initialDays={toEditorDays(course.days, locale)}
-          exercises={exercises.map((e) => ({ id: e.id, name: exName(e), muscle: e.muscle }))}
+          exercises={exercises.map((e) => ({ id: e.id, name: exName(e), muscle: muscleOf(e.muscle), muscleName: t.muscles[muscleOf(e.muscle)] }))}
         />
       </section>
 

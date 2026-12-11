@@ -1,4 +1,7 @@
 import "server-only";
+import { redirect } from "next/navigation";
+import { getSiteContent } from "@/lib/data/public";
+import { isShown, type AppPart } from "@/lib/site-config";
 import { cache } from "react";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
@@ -72,4 +75,9 @@ export async function getPoints(profileId: string) {
     include: { challenge: { select: { points: true } } },
   });
   return subs.reduce((s, x) => s + x.challenge.points, 0);
+}
+
+/** A trainee page the admin hid (Settings → Show & hide) sends the trainee back to their home screen. */
+export async function requireAppPage(part: AppPart, locale: Locale) {
+  if (!isShown(await getSiteContent(), `app.${part}`)) redirect(`/${locale}/app`);
 }

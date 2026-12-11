@@ -348,7 +348,7 @@
      [data-reveal]: hidden until scrolled into view (JS adds data-shown). Only hidden when
      scripting is on, so content is never lost without JS. --d staggers siblings. */
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    [data-reveal]:not([data-shown]) {
+    :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) {
       opacity: 0;
       translate: 0 24px;
     }
@@ -1241,29 +1241,29 @@ html[lang="en"] .footer-word {
   transition: scale 1800ms var(--ease-out-soft) var(--d, 0ms);
 }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  [data-reveal="clip"]:not([data-shown]) {
+  :root:not([data-fx-reveal="off"]) [data-reveal="clip"]:not([data-shown]) {
     opacity: 1;
     translate: none;
     clip-path: inset(0 0 100% 0);
   }
-  [data-reveal="clip"]:not([data-shown]) img {
+  :root:not([data-fx-reveal="off"]) [data-reveal="clip"]:not([data-shown]) img {
     scale: 1.25;
   }
   /* Weight line draws itself, meters fill, streak days light up, step connectors run */
-  [data-reveal]:not([data-shown]) .draw {
+  :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) .draw {
     stroke-dashoffset: 1;
   }
-  [data-reveal]:not([data-shown]) .draw-dot {
+  :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) .draw-dot {
     opacity: 0;
   }
-  [data-reveal]:not([data-shown]) .meter > span {
+  :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) .meter > span {
     scale: 0 1;
   }
-  [data-reveal]:not([data-shown]) .streak > span {
+  :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) .streak > span {
     opacity: 0;
     scale: 0.6;
   }
-  [data-reveal]:not([data-shown]) .step-line {
+  :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) .step-line {
     scale: 0 1;
   }
 }
@@ -1370,7 +1370,7 @@ html[lang="en"] .footer-word {
   transition: scale 1400ms var(--ease-out-soft) var(--d, 0ms);
 }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  [data-reveal]:not([data-shown]) .story-fill {
+  :root:not([data-fx-reveal="off"]) [data-reveal]:not([data-shown]) .story-fill {
     scale: 0 1;
   }
 }
@@ -2139,4 +2139,121 @@ html[lang="en"] .login-title {
   to {
     rotate: 360deg;
   }
+}
+
+/* ───────────────────────── Effects switched off by the admin (Settings → Effects) ───────────────────────── */
+:root[data-fx-hero="off"] :is(.hero-in, .hero-word, .hero-photo) {
+  animation: none !important;
+}
+:root[data-fx-parallax="off"] :is(.hero-parallax, .hero-body) {
+  animation: none !important;
+}
+:root[data-fx-marquee="off"] .marquee-track {
+  animation: none !important;
+}
+:root[data-fx-hover="off"] .lift:hover {
+  translate: none !important;
+}
+:root[data-fx-hover="off"] .group\/photo:hover img {
+  scale: none !important;
+}
+
+/* ───────────────────────── Live site editor (inside the editor frame) ───────────────────────── */
+.editor-pencil {
+  pointer-events: auto;
+  position: absolute;
+  inset-block-start: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.45);
+  transition: background-color 150ms, color 150ms, border-color 150ms, scale 150ms var(--ease-out-soft);
+  will-change: transform;
+}
+.editor-pencil:hover,
+.editor-pencil:focus-visible {
+  scale: 1.15;
+  border-color: var(--volt);
+  color: var(--accent-text);
+}
+.editor-pencil--draft {
+  border-color: var(--volt);
+  background: var(--volt);
+  color: var(--on-volt);
+}
+.editor-pencil--draft:hover {
+  color: var(--on-volt);
+}
+.editor-chip {
+  pointer-events: auto;
+  position: absolute;
+  inset-block-start: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding-inline: 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: rgb(26 27 29 / 0.88);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+  transition: border-color 150ms, background-color 150ms;
+  will-change: transform;
+}
+.editor-chip:hover,
+.editor-chip:focus-visible {
+  border-color: var(--volt);
+}
+.editor-chip--draft {
+  border-color: rgb(200 240 60 / 0.6);
+}
+.editor-chip--draft::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--volt);
+}
+.editor-chip__hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 2px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
+}
+.editor-outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  border: 1.5px dashed var(--volt);
+  border-radius: 4px;
+  background: rgb(200 240 60 / 0.05);
+  pointer-events: none;
+}
+html[data-editing] [data-edit] {
+  cursor: pointer;
+}
+/* A part the admin hid stays in the editor, faded and dashed, so it can be switched back on */
+[data-edit-hidden] {
+  opacity: 0.4;
+  filter: grayscale(0.7);
+  outline: 2px dashed var(--warn);
+  outline-offset: -6px;
 }

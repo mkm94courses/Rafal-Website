@@ -7,19 +7,28 @@ import { useEffect } from "react";
  */
 export function RevealObserver() {
   useEffect(() => {
+    // Chrome counts a clip-path as "not visible", so a photo hidden by [data-reveal="clip"] would never be seen:
+    // for those, watch the photo's container and reveal the photo.
+    const revealOf = new Map<Element, Element>();
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
-          e.target.setAttribute("data-shown", "");
+          (revealOf.get(e.target) ?? e.target).setAttribute("data-shown", "");
+          revealOf.delete(e.target);
           io.unobserve(e.target);
         }
       },
       { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
     );
-    const scan = (root: ParentNode) => root.querySelectorAll("[data-reveal]:not([data-shown])").forEach((el) => io.observe(el));
+    const watch = (el: Element) => {
+      const target = el.getAttribute("data-reveal") === "clip" && el.parentElement ? el.parentElement : el;
+      if (target !== el) revealOf.set(target, el);
+      io.observe(target);
+    };
+    const scan = (root: ParentNode) => root.querySelectorAll("[data-reveal]:not([data-shown])").forEach(watch);
     const mo = new MutationObserver((muts) => {
-      for (const m of muts) m.addedNodes.forEach((n) => n instanceof Element && (n.matches("[data-reveal]") ? io.observe(n) : scan(n)));
+      for (const m of muts) m.addedNodes.forEach((n) => n instanceof Element && (n.matches("[data-reveal]") ? watch(n) : scan(n)));
     });
     // Start once the page has loaded and settled: marking elements before React has hydrated them
     // would make the server HTML and the DOM disagree (hydration warning).

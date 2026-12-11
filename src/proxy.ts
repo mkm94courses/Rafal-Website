@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
       },
     });
     const { data } = await supabase.auth.getClaims();
-    const isProtected = /^\/(ar|en)\/(app|admin)(\/|$)/.test(pathname);
+    const isProtected = /^\/(ar|en)\/(app|admin|editor)(\/|$)/.test(pathname);
     if (isProtected && !data?.claims) {
       const url = request.nextUrl.clone();
       url.pathname = `/${first}/login`;

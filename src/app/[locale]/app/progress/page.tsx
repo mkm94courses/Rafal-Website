@@ -3,7 +3,7 @@ import { TrendingDown, TrendingUp, Weight } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { dirOf, formatDate, formatNumber } from "@/i18n/config";
 import { db } from "@/lib/db";
-import { getTrainee } from "@/lib/data/trainee";
+import { getTrainee, requireAppPage } from "@/lib/data/trainee";
 import { AddWeightForm } from "@/components/app/add-weight";
 import { WeightChart } from "@/components/app/weight-chart";
 import { EmptyState, PageHeader, SectionTitle, Skeleton, StatTile } from "@/components/ui/misc";
@@ -19,6 +19,7 @@ export default function ProgressPage() {
 
 async function Progress() {
   const { locale, t } = await getI18n();
+  await requireAppPage("progress", locale);
   const me = await getTrainee(locale);
   const [entries, intake] = me
     ? await Promise.all([

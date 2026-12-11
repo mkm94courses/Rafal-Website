@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Salad } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { formatNumber } from "@/i18n/config";
-import { getDietFor, getTrainee } from "@/lib/data/trainee";
+import { getDietFor, getTrainee, requireAppPage } from "@/lib/data/trainee";
 import { PrintButton } from "@/components/app/print-button";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
@@ -20,6 +20,7 @@ export default function DietPage({ searchParams }: PageProps<"/[locale]/app/diet
 
 async function Diet({ searchParams }: { searchParams: PageProps<"/[locale]/app/diet">["searchParams"] }) {
   const { locale, t } = await getI18n();
+  await requireAppPage("diet", locale);
   const [{ opt }, me] = await Promise.all([searchParams, getTrainee(locale)]);
   const plan = me ? await getDietFor(me.profile.dietPlanId) : null;
 

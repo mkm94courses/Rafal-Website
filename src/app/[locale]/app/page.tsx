@@ -9,6 +9,10 @@ import { MonthCalendar } from "@/components/app/calendar";
 import { RenewButton } from "@/components/app/renew-button";
 import { Badge, ProgressRing, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
+import { muscleOf } from "@/lib/muscles";
+import { cn } from "@/lib/cn";
+import { getSiteContent } from "@/lib/data/public";
+import { isShown, type AppPart } from "@/lib/site-config";
 
 export default function TraineeHome() {
   return (
@@ -44,6 +48,16 @@ async function Home() {
   const nextDay = course?.days[nextDayIndex];
   const firstName = profile ? localName(profile.fullName, profile.fullNameEn, locale).split(" ")[0] : t.app.trainee;
   const base = `/${locale}/app`;
+  // Settings → Show & hide: home widgets and whole sections the admin switched off
+  const content = await getSiteContent();
+  const on = (p: AppPart) => isShown(content, `app.${p}`);
+  const showToday = on("today") && on("train");
+  const tiles = [
+    on("progress") && <QuickTile key="w" href={`${base}/progress`} icon={Weight} label={t.app.quick.weight} value={lastWeight ? formatNumber(lastWeight.weightKg, "en") : "—"} unit={lastWeight ? t.common.kg : undefined} />,
+    on("diet") && <QuickTile key="d" href={`${base}/diet`} icon={Apple} label={t.app.quick.diet} value={profile?.dietPlanId ? "✓" : "—"} />,
+    on("challenges") && <QuickTile key="c" href={`${base}/challenges`} icon={Trophy} label={t.app.quick.points} value={formatNumber(points, "en")} />,
+    on("train") && <QuickTile key="t" href={`${base}/train`} icon={Flame} label={t.app.monthWorkouts} value={formatNumber(done.size, "en")} />,
+  ].filter(Boolean);
 
   return (
     <div className="grid gap-6 pt-4 lg:pt-10">
@@ -80,7 +94,7 @@ async function Home() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div className={showToday ? "grid gap-4 lg:grid-cols-[1.2fr_1fr]" : "grid gap-4"}>
         {/* Subscription */}
         <section className="card p-5">
           <div className="flex items-center justify-between gap-3">
@@ -128,6 +142,7 @@ async function Home() {
         </section>
 
         {/* Today workout — the one Volt action on this screen */}
+        {showToday && (
         <section className="card flex flex-col p-5">
           <div className="flex items-center justify-between">
             <p className="mono-label text-ink-muted">{t.app.todayWorkout}</p>
@@ -137,8 +152,8 @@ async function Home() {
             <div className="mt-2 flex flex-1 flex-col">
               <p className="mt-1 text-[24px] font-bold">{dayName(nextDay.order, locale)}</p>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                {[...new Set(nextDay.items.map((i) => i.exercise.muscle))].slice(0, 4).map((mu) => (
-                  <Badge key={mu}>{mu}</Badge>
+                {[...new Set(nextDay.items.map((i) => muscleOf(i.exercise.muscle)))].slice(0, 4).map((mu) => (
+                  <Badge key={mu}>{t.muscles[mu]}</Badge>
                 ))}
               </div>
               <p className="mt-3 text-[15px] text-ink-muted">
@@ -158,17 +173,16 @@ async function Home() {
             </div>
           )}
         </section>
+        )}
       </div>
 
       {/* Quick tiles */}
-      <section className="grid grid-cols-2 border-y border-line sm:grid-cols-4">
-        <QuickTile href={`${base}/progress`} icon={Weight} label={t.app.quick.weight} value={lastWeight ? formatNumber(lastWeight.weightKg, "en") : "—"} unit={lastWeight ? t.common.kg : undefined} />
-        <QuickTile href={`${base}/diet`} icon={Apple} label={t.app.quick.diet} value={profile?.dietPlanId ? "✓" : "—"} />
-        <QuickTile href={`${base}/challenges`} icon={Trophy} label={t.app.quick.points} value={formatNumber(points, "en")} />
-        <QuickTile href={`${base}/train`} icon={Flame} label={t.app.monthWorkouts} value={formatNumber(done.size, "en")} />
-      </section>
+      {on("tiles") && tiles.length > 0 && (
+        <section className={cn("grid grid-cols-2 border-y border-line", tiles.length >= 4 ? "sm:grid-cols-4" : tiles.length === 3 ? "sm:grid-cols-3" : "")}>{tiles}</section>
+      )}
 
       {/* Calendar */}
+      {on("calendar") && (
       <section className="card p-5">
         <SectionTitle
           title={t.app.trainingCalendar}
@@ -182,6 +196,7 @@ async function Home() {
         />
         <MonthCalendar year={y} month={m - 1} today={today} done={done} weekDays={t.app.weekDays} locale={locale} />
       </section>
+      )}
     </div>
   );
 }

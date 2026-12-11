@@ -16,20 +16,22 @@ const items = [
 ] as const;
 
 /** See AdminNav: the live nav streams in behind Suspense; the static shell shows it with nothing highlighted. */
-export function TraineeNav() {
+export function TraineeNav({ hidden = [] }: { hidden?: string[] }) {
   return (
-    <Suspense fallback={<TraineeNavView pathname={null} />}>
-      <TraineeNavLive />
+    <Suspense fallback={<TraineeNavView pathname={null} hidden={hidden} />}>
+      <TraineeNavLive hidden={hidden} />
     </Suspense>
   );
 }
 
-function TraineeNavLive() {
-  return <TraineeNavView pathname={usePathname()} />;
+function TraineeNavLive({ hidden }: { hidden: string[] }) {
+  return <TraineeNavView pathname={usePathname()} hidden={hidden} />;
 }
 
-function TraineeNavView({ pathname }: { pathname: string | null }) {
+/** `hidden`: sections the admin switched off (Settings → Show & hide). */
+function TraineeNavView({ pathname, hidden }: { pathname: string | null; hidden: string[] }) {
   const { locale, t } = useI18n();
+  const shown = items.filter((it) => !hidden.includes(it.key));
   const base = `/${locale}/app`;
   const isActive = (href: string) => pathname != null && (href === "" ? pathname === base : pathname.startsWith(base + href));
 
@@ -38,7 +40,7 @@ function TraineeNavView({ pathname }: { pathname: string | null }) {
       {/* Desktop sidebar */}
       <Sidebar
         sub={t.brand.sub}
-        items={[...items, { key: "profile", href: "/profile", icon: CircleUserRound } as const].map((it) => ({
+        items={[...shown, { key: "profile", href: "/profile", icon: CircleUserRound } as const].map((it) => ({
           key: it.key,
           href: base + it.href,
           label: t.app.nav[it.key],
@@ -49,8 +51,8 @@ function TraineeNavView({ pathname }: { pathname: string | null }) {
 
       {/* Mobile tab bar — app style */}
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface lg:hidden" style={{ viewTransitionName: "tab-bar" }}>
-        <ul className="mx-auto grid h-16 max-w-md grid-cols-5">
-          {items.map((it) => {
+        <ul className="mx-auto grid h-16 max-w-md" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+          {shown.map((it) => {
             const active = isActive(it.href);
             const Icon = it.icon;
             return (

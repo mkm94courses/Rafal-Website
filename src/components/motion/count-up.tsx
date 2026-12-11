@@ -1,4 +1,5 @@
 "use client";
+import { fxOffInDom } from "@/lib/site-config";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -13,12 +14,12 @@ export function CountUp({ value, duration = 1100 }: { value: string; duration?: 
   const ref = useRef<HTMLSpanElement>(null);
 
   useIsoLayoutEffect(() => {
-    if (target == null || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (target == null || (matchMedia("(prefers-reduced-motion: reduce)").matches || fxOffInDom("countup"))) return;
     setN(0);
   }, [target]);
 
   useEffect(() => {
-    if (target == null || !ref.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (target == null || !ref.current || (matchMedia("(prefers-reduced-motion: reduce)").matches || fxOffInDom("countup"))) return;
     let raf = 0;
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return;

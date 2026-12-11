@@ -16,13 +16,20 @@ const sections = ["home", "coach", "results", "plans", "offers", "contact"] as c
 
 /** `account` is null for visitors; for a signed-in user it carries where their dashboard is. */
 export type HeaderAccount = { dashboard: string } | null;
+type Section = (typeof sections)[number];
+/** The admin's text and switches (Settings / live editor): link labels, hidden sections, the mobile CTA bar. */
+export type HeaderContent = { labels: Record<Section, string>; login: string; subscribeNow: string; hidden: Section[]; floatingCta: boolean };
 
-export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
+export function SiteHeader({ account = null, content, edit = false }: { account?: HeaderAccount; content?: HeaderContent; edit?: boolean }) {
   const { locale, t } = useI18n();
+  const shown = sections.filter((s) => !content?.hidden.includes(s));
+  const label = (s: Section) => content?.labels[s] || t.nav[s];
+  const loginLabel = content?.login || t.common.login;
+  const ed = (key: string) => (edit ? { "data-edit": key } : {});
   const [open, setOpen] = useState(false);
   const [pastHero, setPastHero] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [current, setCurrent] = useState<(typeof sections)[number]>("home");
+  const [current, setCurrent] = useState<Section>("home");
   // While we glide to a section, the scroll spy stays quiet so the indicator doesn't flicker past others
   const spyLocked = useRef(false);
   const navRef = useRef<HTMLDivElement>(null);
@@ -108,6 +115,7 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
     <>
       <header
         style={{ viewTransitionName: "site-header" }}
+        {...(edit ? { "data-edit-section": "header" } : {})}
         className={cn(
           "pt-safe sticky top-0 z-40 border-b transition-[background-color,border-color] duration-300",
           scrolled ? "border-line bg-surface/85 backdrop-blur-md" : "border-transparent bg-transparent",
@@ -120,10 +128,11 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
 
           <div ref={navRef} className="relative hidden lg:block">
             <HoverHighlight as="nav" className="flex items-center gap-0.5" plateClassName="nav-plate">
-              {sections.map((s) => (
+              {shown.map((s) => (
                 <a
                   key={s}
                   href={`#${s}`}
+                  {...ed(`t:nav.${s}`)}
                   data-hl
                   data-section={s}
                   aria-current={current === s ? "true" : undefined}
@@ -132,7 +141,7 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
                     current === s ? "text-ink" : "text-ink-muted",
                   )}
                 >
-                  {t.nav[s]}
+                  {label(s)}
                 </a>
               ))}
             </HoverHighlight>
@@ -159,9 +168,9 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
                   </form>
                 </>
               ) : (
-                <Link href={`/${locale}/login`} data-hl className={buttonClass("secondary", "sm", "nav-link relative z-10 ms-1 border-ink/30")}>
+                <Link href={`/${locale}/login`} {...ed("t:common.login")} data-hl className={buttonClass("secondary", "sm", "nav-link relative z-10 ms-1 border-ink/30")}>
                   <LogIn className="rtl-flip size-4.5" />
-                  {t.common.login}
+                  {loginLabel}
                 </Link>
               )}
             </HoverHighlight>
@@ -190,14 +199,14 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
               </button>
             </div>
             <nav className="grid divide-y divide-line border-y border-line">
-              {sections.map((s) => (
+              {shown.map((s) => (
                 <a
                   key={s}
                   href={`#${s}`}
                   onClick={() => setOpen(false)}
                   className={cn("sheet-link press flex min-h-12 items-center justify-between rounded-sm px-2 text-[17px]", current === s && "text-accent")}
                 >
-                  {t.nav[s]}
+                  {label(s)}
                   <ArrowRight className="rtl-flip size-5 text-ink-muted" />
                 </a>
               ))}
@@ -222,7 +231,7 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
                 <Link href={`/${locale}/login`} className="sheet-link press flex min-h-12 items-center justify-between rounded-sm px-2 text-[17px]">
                   <span className="flex items-center gap-3">
                     <LogIn className="rtl-flip size-5 text-ink-muted" />
-                    {t.common.login}
+                    {loginLabel}
                   </span>
                   <ArrowRight className="rtl-flip size-5 text-ink-muted" />
                 </Link>
@@ -234,6 +243,7 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
       )}
 
       {/* Floating CTA bar appears after the hero scrolls away (mobile) */}
+      {content?.floatingCta !== false && (
       <div
         className={cn(
           "pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 px-4 pt-3 backdrop-blur-md transition-transform duration-500 ease-[var(--ease-out-soft)] lg:hidden",
@@ -241,10 +251,11 @@ export function SiteHeader({ account = null }: { account?: HeaderAccount }) {
         )}
       >
         <a href="#plans" className={buttonClass("primary", "md", "w-full")}>
-          {t.landing.subscribeNow}
+          {content?.subscribeNow || t.landing.subscribeNow}
           <ArrowRight className="rtl-flip size-5" />
         </a>
       </div>
+      )}
     </>
   );
 }

@@ -22,4 +22,6 @@ export const SESSION_COOKIE_OPTIONS = {
 };
 
 export const STORAGE_BUCKET = "rafal-uploads";
+/** Public photos for the site (hero, coach, gallery), uploaded from the live editor. */
+export const MEDIA_BUCKET = "site-media";
 export const AUTH_EMAIL_DOMAIN = "members.rafalgym.app";

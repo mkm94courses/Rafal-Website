@@ -1,3 +1,4 @@
+import { fxOffInDom } from "@/lib/site-config";
 /**
  * Eased in-page scrolling for section links (#coach, #plans…).
  * The browser's own smooth scroll is short and linear-feeling; this one accelerates, glides and
@@ -21,7 +22,7 @@ export function smoothScrollTo(y: number, onDone?: () => void) {
   cancelCurrent?.();
   const start = window.scrollY;
   const dist = y - start;
-  if (Math.abs(dist) < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (Math.abs(dist) < 2 || (matchMedia("(prefers-reduced-motion: reduce)").matches || fxOffInDom("smooth"))) {
     window.scrollTo(0, y);
     onDone?.();
     return;

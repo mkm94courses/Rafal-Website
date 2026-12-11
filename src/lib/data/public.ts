@@ -41,6 +41,8 @@ export async function getTestimonials() {
   return db.testimonial.findMany({ where: { published: true }, orderBy: { sortOrder: "asc" }, take: 9 });
 }
 
+export type PublicTestimonial = Awaited<ReturnType<typeof getTestimonials>>[number];
+
 /** The seasonal effect running on the public site (Settings → Seasons & occasions), or null. */
 export function activeSeason(content: SiteContentMap): SeasonId | null {
   const v = content[SEASON_KEY]?.en;

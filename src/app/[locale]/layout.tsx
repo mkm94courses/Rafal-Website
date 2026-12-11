@@ -9,6 +9,8 @@ import { RevealObserver } from "@/components/motion/reveal-observer";
 import { PageLoader } from "@/components/motion/page-loader";
 import { Notifier } from "@/components/ui/notify";
 import { TooltipLayer } from "@/components/ui/tooltip-layer";
+import { getSiteContent } from "@/lib/data/public";
+import { fxAttributes, fxOn } from "@/lib/site-config";
 import { preconnect } from "react-dom";
 import "../globals.css";
 
@@ -45,11 +47,22 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
   // Only /ar and /en exist: anything else (/.env, /package.json, /wp-admin…) is a real 404, not the home page
   const raw = await rootLocale();
   if (!raw || !isLocale(raw)) notFound();
-  const { locale, t } = await getI18n();
+  const [{ locale, t }, content] = await Promise.all([getI18n(), getSiteContent()]);
+  // Effects the admin switched off (Settings → Effects): CSS reads html[data-fx-*="off"]
+  const fx = fxAttributes(content);
+  const loader = fxOn(content, "loader");
   // Open the connection to the photo host early so images start downloading sooner
   preconnect("https://images.unsplash.com");
   return (
-    <html lang={locale} dir={dirOf(locale)} data-theme="dark" className={`${michroma.variable} ${mono.variable} ${cairo.variable}`}>
+    <html
+      lang={locale}
+      dir={dirOf(locale)}
+      data-theme="dark"
+      // Without the loader nothing waits for the curtain: the page is "ready" from the first paint
+      {...(loader ? {} : { "data-ready": "" })}
+      {...fx}
+      className={`${michroma.variable} ${mono.variable} ${cairo.variable}`}
+    >
       <body className="min-h-dvh">
         <I18nProvider locale={locale} t={t}>
           {children}
@@ -57,7 +70,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
           <TooltipLayer />
         </I18nProvider>
         <RevealObserver />
-        <PageLoader name={t.brand.name} label={t.common.loading.replace(/…$/, "")} />
+        {loader && <PageLoader name={t.brand.name} label={t.common.loading.replace(/…$/, "")} />}
       </body>
     </html>
   );

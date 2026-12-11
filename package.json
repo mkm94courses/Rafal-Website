@@ -16,7 +16,8 @@
     "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
     "security:test": "node --env-file=.env.local scripts/security-test.mjs",
     "demo:seed": "node --env-file=.env.local prisma/demo.mjs",
-    "demo:remove": "node --env-file=.env.local prisma/demo.mjs --remove"
+    "demo:remove": "node --env-file=.env.local prisma/demo.mjs --remove",
+    "muscles:normalize": "node --env-file=.env.local scripts/normalize-muscles.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

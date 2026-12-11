@@ -6,8 +6,9 @@ import { dayName, fmt } from "@/i18n/config";
 import { saveCourseProgram } from "@/app/actions/admin";
 import { emptyRow, MAX_SETS, MUSCLES, normalizeTargets, SECTION_COLORS, SECTIONS, type EditorDay, type EditorRow, type Muscle, type Section } from "@/lib/workout-sections";
 import { cn } from "@/lib/cn";
+import type { MuscleKey } from "@/lib/muscles";
 
-type LibExercise = { id: string; name: string; muscle: string };
+type LibExercise = { id: string; name: string; muscle: MuscleKey; muscleName: string };
 type Picking = { day: number; section: Section; row: number };
 
 let seq = 0;
@@ -136,7 +137,6 @@ export function WorkoutPlanEditor({
       const res = await saveCourseProgram({
         courseId,
         locale,
-        customMuscle: p.customMuscle,
         days: days.map((d) => ({
           id: d.id,
           targets: d.targets,
@@ -389,12 +389,12 @@ function ExerciseModal({
   const query = q.trim();
   const list = useMemo(() => {
     const ql = query.toLowerCase();
-    // exercises of this stage's muscle group come first (e.g. Cardio under the cardio table)
-    const stage = p.sections[section].toLowerCase();
+    // exercises that belong to this stage come first: warm-up moves under warm up, cardio under cardio, the rest under the workout
+    const fits = (m: MuscleKey) => (section === "WORKOUT" ? m !== "WARMUP" && m !== "CARDIO" : m === section);
     return exercises
-      .filter((e) => !ql || e.name.toLowerCase().includes(ql) || e.muscle.toLowerCase().includes(ql))
-      .sort((a, b) => Number(b.muscle.toLowerCase().includes(stage) || stage.includes(b.muscle.toLowerCase())) - Number(a.muscle.toLowerCase().includes(stage) || stage.includes(a.muscle.toLowerCase())));
-  }, [exercises, query, p.sections, section]);
+      .filter((e) => !ql || e.name.toLowerCase().includes(ql) || e.muscleName.toLowerCase().includes(ql))
+      .sort((a, b) => Number(fits(b.muscle)) - Number(fits(a.muscle)));
+  }, [exercises, query, section]);
   const exact = exercises.some((e) => e.name.toLowerCase() === query.toLowerCase());
 
   return (
@@ -460,7 +460,7 @@ function ExerciseModal({
               >
                 <span className="min-w-0 truncate">{e.name}</span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className="font-mono text-[11px] text-ink-muted">{e.muscle}</span>
+                  <span className="font-mono text-[11px] text-ink-muted">{e.muscleName}</span>
                   <Check className="size-4 opacity-0 transition-opacity group-hover:opacity-100" />
                 </span>
               </button>

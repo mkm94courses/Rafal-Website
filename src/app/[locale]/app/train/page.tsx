@@ -3,11 +3,13 @@ import { Suspense } from "react";
 import { ChevronLeft, ChevronRight, Dumbbell, PlayCircle } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { dayName, fmt, localName } from "@/i18n/config";
-import { getCourseFor, getTrainee } from "@/lib/data/trainee";
+import { getCourseFor, getTrainee, requireAppPage } from "@/lib/data/trainee";
 import { SetLogger } from "@/components/app/set-logger";
 import { Badge, EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { MuscleFigure } from "@/components/ui/muscle-figure";
+import { muscleOf } from "@/lib/muscles";
 import { normalizeTargets, rowValues, SECTION_COLORS, SECTIONS } from "@/lib/workout-sections";
 
 export default function TrainPage({ searchParams }: PageProps<"/[locale]/app/train">) {
@@ -20,6 +22,7 @@ export default function TrainPage({ searchParams }: PageProps<"/[locale]/app/tra
 
 async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/train">["searchParams"] }) {
   const { locale, t } = await getI18n();
+  await requireAppPage("train", locale);
   const [{ day }, me] = await Promise.all([searchParams, getTrainee(locale)]);
   const course = me ? await getCourseFor(me.profile.courseId) : null;
   const base = `/${locale}/app/train`;
@@ -95,15 +98,19 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
               <div className="grid gap-4 lg:grid-cols-2">
                 {items.map((it, i) => {
                   const values = rowValues(it);
+                  const mu = muscleOf(it.exercise.muscle);
                   return (
                     <article key={it.id} className="card p-4 animate-fade" style={{ animationDelay: `${i * 50}ms` }}>
                       <div className="flex items-start gap-3">
-                        <span className="metric w-10 shrink-0 text-[28px] leading-none text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
+                        <div className="relative shrink-0">
+                          <MuscleFigure muscle={mu} label={t.muscles[mu]} sizes="64px" className="size-16 rounded-sm" />
+                          <span className="metric absolute -top-2 -start-2 grid size-7 place-items-center rounded-sm border border-line bg-surface-raised text-[13px] leading-none">{i + 1}</span>
+                        </div>
                         <div className="min-w-0 flex-1">
                           <h3 className="font-semibold leading-snug">{localName(it.exercise.nameAr, it.exercise.nameEn, locale)}</h3>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            <Badge tone="volt">{it.exercise.muscle}</Badge>
-                            {it.exercise.type && <Badge>{it.exercise.type}</Badge>}
+                            <Badge tone="volt">{t.muscles[mu]}</Badge>
+                            {it.exercise.type && <Badge>{t.exerciseTypes[it.exercise.type as keyof typeof t.exerciseTypes] ?? it.exercise.type}</Badge>}
                           </div>
                         </div>
                         {it.exercise.videoUrl && (

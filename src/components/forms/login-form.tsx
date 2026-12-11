@@ -86,7 +86,7 @@ export function LoginForm({ whatsapp }: { whatsapp: string }) {
               {t.auth.forgotHint}
               {whatsapp && (
                 <a
-                  className="ms-1 font-semibold text-[#25d366] underline-offset-4 hover:underline"
+                  className="ms-1 font-semibold text-[#25d366] transition-opacity duration-150 hover:opacity-80"
                   href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`}
                   target="_blank"
                   rel="noreferrer"

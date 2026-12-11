@@ -9,9 +9,10 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { logSecurity } from "@/lib/security";
 import { isFoodCat } from "@/lib/food-cats";
 import { MAX_SETS, MUSCLES, normalizeTargets, SECTIONS, toEditorDays, type EditorDay } from "@/lib/workout-sections";
+import { EXERCISE_MUSCLES, EXERCISE_TYPES } from "@/lib/muscles";
 import { isSeason, LEGACY_CHRISTMAS_KEY, SEASON_KEY } from "@/lib/seasons";
 import { alignMonthEdges, openMonths, setMonthProgram, shiftMonths } from "@/lib/months";
-import type { ExerciseCategory, MealType, WorkoutSection } from "@/generated/prisma/client";
+import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
 /** Accepts only http(s) links (or a site path for photos); anything else (javascript:, data:…) is dropped. */
@@ -269,8 +270,8 @@ export async function saveExercise(formData: FormData) {
   const data = {
     nameAr: str(formData, "nameAr"),
     nameEn: str(formData, "nameEn") || str(formData, "nameAr"),
-    type: opt(formData, "type"),
-    muscle: str(formData, "muscle"),
+    type: EXERCISE_TYPES.find((x) => x === str(formData, "type")) ?? null,
+    muscle: EXERCISE_MUSCLES.find((m) => m === str(formData, "muscle")) ?? "",
     category: EXERCISE_CATEGORIES.find((c) => c === str(formData, "category")) ?? "GENERAL",
     videoUrl: webUrl(str(formData, "videoUrl")),
     notes: opt(formData, "notes"),
@@ -367,8 +368,6 @@ export async function deleteCourseItem(formData: FormData) {
 const programSchema = z.object({
   courseId: z.string().min(1).max(64),
   locale: z.enum(["ar", "en"]),
-  /** Muscle label given to exercises the coach types in by hand, per stage, in the coach's language */
-  customMuscle: z.object({ WARMUP: z.string().max(40), WORKOUT: z.string().max(40), CARDIO: z.string().max(40) }),
   days: z
     .array(
       z.object({
@@ -402,22 +401,30 @@ export async function saveCourseProgram(input: ProgramInput): Promise<ProgramRes
   await guard();
   const parsed = programSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
-  const { courseId, locale, days, customMuscle } = parsed.data;
+  const { courseId, locale, days } = parsed.data;
 
   try {
     const course = await db.course.findUnique({ where: { id: courseId }, select: { days: { select: { id: true, items: { select: { id: true } } } } } });
     if (!course) return { ok: false, error: "invalid" };
 
     // Exercises typed by hand ("Add custom") join the library once, so they can get a video later.
-    const customs = [...new Set(days.flatMap((d) => d.rows.filter((r) => !r.exerciseId && r.custom).map((r) => `${r.section}\u0000${r.custom}`)))];
+    // Their muscle: the stage for warm up / cardio, the day's one target muscle for the workout ("OTHER" until the coach picks one).
+    const customs = new Map<string, string>();
+    for (const d of days)
+      for (const r of d.rows) {
+        if (r.exerciseId || !r.custom) continue;
+        const key = `${r.section}\u0000${r.custom}`;
+        const target = d.targets.length === 1 ? d.targets[0] : "OTHER";
+        if (!customs.has(key)) customs.set(key, r.section === "WORKOUT" ? target : r.section);
+      }
     const customIds = new Map<string, string>();
-    for (const key of customs) {
-      const [section, name] = key.split("\u0000") as [WorkoutSection, string];
+    for (const [key, muscle] of customs) {
+      const name = key.split("\u0000")[1];
       const found = await db.exercise.findFirst({
         where: { OR: [{ nameEn: { equals: name, mode: "insensitive" } }, { nameAr: { equals: name, mode: "insensitive" } }] },
         select: { id: true },
       });
-      customIds.set(key, found?.id ?? (await db.exercise.create({ data: { nameAr: name, nameEn: name, muscle: customMuscle[section] || section } })).id);
+      customIds.set(key, found?.id ?? (await db.exercise.create({ data: { nameAr: name, nameEn: name, muscle } })).id);
     }
 
     const ownDays = new Map(course.days.map((d) => [d.id, new Set(d.items.map((i) => i.id))]));
