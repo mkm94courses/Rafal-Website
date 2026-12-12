@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertTrainee, isPreview } from "@/lib/auth";
 import { toNumberString } from "@/lib/digits";
-import { baghdadToday } from "@/lib/data/trainee";
+import { baghdadDay, baghdadKey, workoutDateBounds } from "@/lib/data/trainee";
 import { STORAGE_BUCKET } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/security";
@@ -24,10 +24,10 @@ async function activeTrainee() {
 }
 
 /**
- * Saves one set of today's workout as the trainee types (no button). A set has one record per day:
- * typing again edits it, and clearing the reps removes it.
+ * Saves one set as the trainee types (no button), on the date they trained (today unless they picked
+ * an earlier day). A set has one record per day: typing again edits it, clearing the reps removes it.
  */
-export async function saveSet(input: { courseExerciseId: string; setIndex: number; reps: number | null; weightKg: number }): Promise<R> {
+export async function saveSet(input: { courseExerciseId: string; setIndex: number; reps: number | null; weightKg: number; date?: string }): Promise<R> {
   if (isPreview) return { ok: false, error: "preview" };
   const d = z
     .object({
@@ -35,15 +35,26 @@ export async function saveSet(input: { courseExerciseId: string; setIndex: numbe
       setIndex: z.number().int().min(0).max(20),
       reps: z.number().int().min(0).max(200).nullable(),
       weightKg: z.number().min(0).max(500),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
     })
     .safeParse(input);
   if (!d.success) return { ok: false, error: "invalid" };
-  const { profile, readOnly } = await activeTrainee();
+  const { profile, sub, readOnly } = await activeTrainee();
   if (readOnly) return { ok: false, error: "readonly" };
   const item = await db.courseExercise.findUnique({ where: { id: d.data.courseExerciseId }, select: { day: { select: { courseId: true } } } });
   if (!item || item.day.courseId !== profile.courseId) return { ok: false, error: "invalid" };
 
-  const { start, end } = baghdadToday();
+  // the training date: today, or an earlier day within the allowed window
+  const today = baghdadKey();
+  const date = d.data.date ?? today;
+  const { min, max } = workoutDateBounds(sub?.startDate);
+  if (date < min || date > max) return { ok: false, error: "invalid" };
+  const { start, end } = baghdadDay(date);
+  // a past day is stamped at noon Baghdad (09:00 UTC); today keeps the real time
+  const loggedAt = date === today ? new Date() : new Date(start.getTime() + 12 * 3_600_000);
   const where = { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, loggedAt: { gte: start, lt: end } };
   const { reps, weightKg } = d.data;
   await db.$transaction(async (tx) => {
@@ -54,7 +65,7 @@ export async function saveSet(input: { courseExerciseId: string; setIndex: numbe
     }
     const [keep, ...extra] = today;
     if (keep) await tx.workoutLog.update({ where: { id: keep.id }, data: { reps, weightKg } });
-    else await tx.workoutLog.create({ data: { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, reps, weightKg } });
+    else await tx.workoutLog.create({ data: { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, reps, weightKg, loggedAt } });
     // older duplicates of the same set from before (one tap = one row) are folded into one
     if (extra.length) await tx.workoutLog.deleteMany({ where: { id: { in: extra.map((x) => x.id) } } });
   });

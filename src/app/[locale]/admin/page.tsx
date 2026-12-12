@@ -173,11 +173,7 @@ async function Dashboard() {
           <p className="mt-1 text-[15px] text-ink-muted">{a.overview}</p>
         </div>
         <Badge>
-          {formatDate(new Date(), locale, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          })}
+          {formatDate(new Date(), locale, { weekday: "long", year: undefined })}
         </Badge>
       </header>
 

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useI18n } from "@/i18n/client";
+import { numericMonth } from "@/i18n/config";
 import { Floating } from "@/components/ui/floating";
 import { cn } from "@/lib/cn";
 
@@ -32,6 +33,9 @@ export function DateField({
   className,
   buttonClassName,
   placeholder,
+  min,
+  max,
+  onChange,
 }: {
   name: string;
   defaultValue?: string;
@@ -40,9 +44,13 @@ export function DateField({
   className?: string;
   buttonClassName?: string;
   placeholder?: string;
+  /** earliest / latest pickable day (YYYY-MM-DD); days outside are shown but can't be picked */
+  min?: string;
+  max?: string;
+  /** called with the picked day (YYYY-MM-DD, or "" when cleared) */
+  onChange?: (value: string) => void;
 }) {
   const { locale, t } = useI18n();
-  const fmtLocale = locale === "ar" ? "ar-IQ-u-nu-latn" : "en-GB";
   const weekStart = locale === "ar" ? 6 : 0;
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -63,9 +71,10 @@ export function DateField({
 
   const label = useMemo(() => {
     const p = parse(value);
-    return p ? new Intl.DateTimeFormat(fmtLocale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(p.y, p.m, p.d))) : "";
-  }, [value, fmtLocale]);
-  const monthLabel = new Intl.DateTimeFormat(fmtLocale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(view.y, view.m, 1)));
+    // in numbers, day first: 12/12/2026 (months are never written by name)
+    return p ? `${p.d}/${p.m + 1}/${p.y}` : "";
+  }, [value]);
+  const monthLabel = numericMonth(view.y, view.m);
   const weekNames = Array.from({ length: 7 }, (_, i) => t.app.weekDays[(weekStart + i) % 7]);
 
   const first = new Date(Date.UTC(view.y, view.m, 1)).getUTCDay();
@@ -96,10 +105,13 @@ export function DateField({
     setOpen(true);
     requestAnimationFrame(() => grid.current?.querySelector<HTMLButtonElement>(`[data-key="${value || today}"]`)?.focus({ preventScroll: true }));
   };
+  const outside = (k: string) => (!!min && k < min) || (!!max && k > max);
   const pick = (k: string) => {
+    if (k && outside(k)) return;
     setValue(k);
     setOpen(false);
     btn.current?.focus();
+    if (k !== value) onChange?.(k);
   };
 
   const rtl = locale === "ar";
@@ -180,6 +192,7 @@ export function DateField({
               const k = toKey(view.y, view.m, d);
               const sel = k === value;
               const isToday = k === today;
+              const off = outside(k);
               return (
                 <button
                   key={k}
@@ -190,8 +203,10 @@ export function DateField({
                   aria-current={isToday ? "date" : undefined}
                   onClick={() => pick(k)}
                   onFocus={() => setFocusKey(k)}
+                  aria-disabled={off || undefined}
                   className={cn(
                     "press grid aspect-square place-items-center rounded-sm font-mono text-[14px] tabular-nums transition-colors duration-150",
+                    off && "pointer-events-none opacity-30",
                     sel ? "bg-volt font-semibold text-on-volt" : "text-ink hover:bg-volt-soft",
                     !sel && isToday && "ring-1 ring-volt ring-inset text-accent",
                   )}
@@ -203,7 +218,7 @@ export function DateField({
           </div>
 
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-            <button type="button" onClick={() => pick(today)} className="chip min-h-10 px-3 text-[14px]">
+            <button type="button" onClick={() => pick(today)} disabled={outside(today)} className="chip min-h-10 px-3 text-[14px] disabled:opacity-40">
               {t.common.today}
             </button>
             {value && !required && (

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useI18n } from "@/i18n/client";
@@ -18,6 +18,7 @@ export function ExerciseStepper({ steps, finishHref, children }: { steps: Step[]
   const { t, locale } = useI18n();
   const tr = t.app.train;
   const [i, setI] = useState(0);
+  const uid = useId();
   const top = useRef<HTMLDivElement>(null);
   const step = steps[i];
   const next = steps[i + 1];
@@ -35,11 +36,11 @@ export function ExerciseStepper({ steps, finishHref, children }: { steps: Step[]
   if (!step) return <>{children}</>;
 
   return (
-    <div data-stepper ref={top} className="grid scroll-mt-4 gap-6 lg:gap-8">
+    <div data-stepper={uid} ref={top} className="grid scroll-mt-4 gap-6 lg:gap-8">
       {/* phones: show only the current stage header and exercise card */}
       <style>{`@media (max-width: 1023.98px) {
-  [data-stepper] [data-step]:not([data-step="${i}"]) { display: none; }
-  [data-stepper] [data-stage]:not([data-stage="${step.stage}"]) { display: none; }
+  [data-stepper="${uid}"] [data-step]:not([data-step="${i}"]) { display: none; }
+  [data-stepper="${uid}"] [data-stage]:not([data-stage="${step.stage}"]) { display: none; }
 }`}</style>
 
       {/* where the trainee is in the day */}

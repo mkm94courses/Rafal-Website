@@ -63,7 +63,7 @@ async function Home() {
   const missingCourse = !!profile && !course;
   const missingDiet = !!profile && !profile.dietPlanId;
   const pendingSub = missingCourse && missingDiet ? t.app.pendingSub : missingCourse ? t.app.pendingSubCourse : t.app.pendingSubDiet;
-  const todayLabel = formatDate(new Date(), locale, { weekday: "long", day: "numeric", month: "long", year: undefined });
+  const todayLabel = formatDate(new Date(), locale, { weekday: "long", year: undefined });
   const statusTone = me?.expired ? "danger" : sub?.status === "ACTIVE" ? "success" : "muted";
 
   return (

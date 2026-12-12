@@ -143,6 +143,7 @@
   --animate-dialog-in: dialog-in 260ms var(--ease-out-soft) both;
   --animate-cal-next: cal-next 260ms var(--ease-out-soft) both;
   --animate-cal-prev: cal-prev 260ms var(--ease-out-soft) both;
+  --animate-day-arrow: day-arrow 320ms var(--ease-out-soft) both;
   @keyframes pop-down {
     from {
       opacity: 0;
@@ -174,6 +175,12 @@
     from {
       opacity: 0;
       translate: calc(var(--dir, 1) * 18px) 0;
+    }
+  }
+  @keyframes day-arrow {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
     }
   }
   @keyframes cal-prev {

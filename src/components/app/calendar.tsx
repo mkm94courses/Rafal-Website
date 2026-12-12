@@ -1,10 +1,10 @@
 import { cn } from "@/lib/cn";
-import { dayName, type Locale } from "@/i18n/config";
+import { dayName, numericMonth, type Locale } from "@/i18n/config";
 
-export function monthLabel(year: number, month: number, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-IQ-u-nu-latn" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(
-    new Date(Date.UTC(year, month, 1)),
-  );
+/** The month shown over a calendar, in numbers (12/2026). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function monthLabel(year: number, month: number, _locale?: Locale) {
+  return numericMonth(year, month);
 }
 
 /** Short "which training day" label under a date: يوم 1 / Day 1 (D1 on narrow English screens). */

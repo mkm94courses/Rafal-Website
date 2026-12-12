@@ -82,19 +82,39 @@ export async function getWorkoutDates(profileId: string, monthStart: Date, month
   return new Map([...byDate].map(([k, s]) => [k, [...s].sort((a, b) => a - b)]));
 }
 
-/** Start and end of today in Baghdad (UTC+3 all year), as UTC instants. */
-export function baghdadToday(now = new Date()) {
-  const [y, m, d] = now.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" }).split("-").map(Number);
+/** Today's date in Baghdad as YYYY-MM-DD. */
+export const baghdadKey = (at = new Date()) => at.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" });
+
+/** Start and end of a Baghdad calendar day (UTC+3 all year, no DST), as UTC instants. */
+export function baghdadDay(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
   const start = new Date(Date.UTC(y, m - 1, d) - 3 * 3_600_000);
   return { start, end: new Date(start.getTime() + 86_400_000) };
 }
 
+/** Start and end of today in Baghdad, as UTC instants. */
+export const baghdadToday = (now = new Date()) => baghdadDay(baghdadKey(now));
+
+/** A trainee may log a workout on today or any earlier day (up to a year back), never a later day. */
+const LOG_BACK_DAYS = 365;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function workoutDateBounds(_subStart?: Date | null) {
+  return { min: baghdadKey(new Date(Date.now() - LOG_BACK_DAYS * 86_400_000)), max: baghdadKey() };
+}
+
+/** A requested workout date (YYYY-MM-DD) if it is real and within the bounds, else today. */
+export function pickWorkoutDate(raw: unknown, subStart: Date | null | undefined) {
+  const { min, max } = workoutDateBounds(subStart);
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) return max;
+  return raw < min || raw > max ? max : raw;
+}
+
 export type SavedSet = { setIndex: number; reps: number; weightKg: number };
 
-/** What the trainee already logged today for these exercises (course exercise id → its sets). */
-export async function getTodaySets(profileId: string, itemIds: string[]): Promise<Record<string, SavedSet[]>> {
+/** What the trainee logged on a day (YYYY-MM-DD) for these exercises (course exercise id → its sets). */
+export async function getSetsOn(profileId: string, itemIds: string[], dateKey: string): Promise<Record<string, SavedSet[]>> {
   if (!itemIds.length) return {};
-  const { start, end } = baghdadToday();
+  const { start, end } = baghdadDay(dateKey);
   const logs = await db.workoutLog.findMany({
     where: { profileId, courseExerciseId: { in: itemIds }, loggedAt: { gte: start, lt: end } },
     select: { courseExerciseId: true, setIndex: true, reps: true, weightKg: true },

@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatDate, formatNumber } from "@/i18n/config";
+import { fmt, formatDate, formatNumber, numericMonth } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
 import { Badge, PageHeader, ProgressRing, SectionHead, Skeleton } from "@/components/ui/misc";
@@ -63,7 +63,7 @@ export default async function AnalyticsPage() {
 async function Today() {
   await connection();
   const { locale } = await getI18n();
-  return <Badge>{formatDate(new Date(), locale, { day: "numeric", month: "long", year: "numeric" })}</Badge>;
+  return <Badge>{formatDate(new Date(), locale)}</Badge>;
 }
 
 const rise = (ms: number) => ({ className: "animate-rise", style: { animationDelay: `${ms}ms` } });
@@ -120,7 +120,6 @@ async function Analytics() {
   const thisMonth = growth[5].n;
   const lastMonth = growth[4].n;
   const delta = thisMonth - lastMonth;
-  const monthFmt = new Intl.DateTimeFormat(locale === "ar" ? "ar-IQ-u-nu-latn" : "en-GB", { month: "short" });
 
   /* ── Active now, per plan ── */
   const activeSubs = subs.filter((s) => s.status === "ACTIVE" && (!s.endDate || s.endDate >= now));
@@ -286,7 +285,7 @@ async function Analytics() {
                   const current = i === growth.length - 1;
                   return (
                     <span key={i} className={cn("flex-1 px-1 text-center text-[12px] whitespace-nowrap", current ? "font-bold text-ink" : "text-ink-muted")}>
-                      {current ? an.thisMonth : monthFmt.format(g.m)}
+                      {current ? an.thisMonth : numericMonth(g.m.getFullYear(), g.m.getMonth())}
                     </span>
                   );
                 })}

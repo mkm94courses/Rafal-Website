@@ -35,6 +35,7 @@ export function SetLogger({
   reps,
   targets,
   saved,
+  date,
   readOnly,
 }: {
   itemId: string;
@@ -43,6 +44,8 @@ export function SetLogger({
   targets?: string[];
   /** what was already logged today, so a reload shows it */
   saved?: Saved[];
+  /** an earlier training date (YYYY-MM-DD) to save on; today when left out */
+  date?: string;
   readOnly?: boolean;
 }) {
   const { t } = useI18n();
@@ -72,7 +75,7 @@ export function SetLogger({
     if (key === stored.current[i]) return;
     busy.current[i] = true;
     mark(i, "saving");
-    const res = await saveSet({ courseExerciseId: itemId, setIndex: i, reps: r.reps ? Number(r.reps) : null, weightKg: Number(r.weight || 0) }).catch(
+    const res = await saveSet({ courseExerciseId: itemId, setIndex: i, reps: r.reps ? Number(r.reps) : null, weightKg: Number(r.weight || 0), date }).catch(
       () => ({ ok: false as const, error: "server" as const }),
     );
     busy.current[i] = false;
