@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { isPreview, requireStaff } from "@/lib/auth";
 import type { Locale } from "@/i18n/config";
+import { PROGRAM_MISSING, PROGRAM_READY } from "@/lib/data/subscribers";
 
 const DAY = 86_400_000;
 
@@ -19,8 +20,11 @@ export async function getDashboard() {
   const weekAgo = new Date(now.getTime() - 7 * DAY);
 
   const expiredWhere = { OR: [{ status: "EXPIRED" as const }, { status: "ACTIVE" as const, endDate: { lt: now } }] };
-  const prepareWhere = { status: { in: ["PENDING" as const, "PREPARING" as const] } };
-  const [active, expiring, renewals, fresh, expired, toPrepare, plans, logs, recentRenewals, activeProfiles, expiredCount, prepareCount] = await Promise.all([
+  const notActive = { status: { in: ["PENDING" as const, "PREPARING" as const] } };
+  // still needs a course or a diet plan / has both and only waits on activation
+  const prepareWhere = { ...notActive, profile: PROGRAM_MISSING };
+  const activateWhere = { ...notActive, profile: PROGRAM_READY };
+  const [active, expiring, renewals, fresh, expired, toPrepare, plans, logs, recentRenewals, activeProfiles, expiredCount, prepareCount, toActivate, activateCount] = await Promise.all([
     db.subscription.count({ where: { status: "ACTIVE", endDate: { gte: now } } }),
     db.subscription.count({ where: { status: "ACTIVE", endDate: { gte: now, lte: soon } } }),
     db.renewalRequest.count({ where: { status: "OPEN" } }),
@@ -38,6 +42,8 @@ export async function getDashboard() {
     db.subscription.findMany({ where: { status: "ACTIVE", endDate: { gte: now } }, select: { profileId: true, profile: true } }),
     db.subscription.count({ where: expiredWhere }),
     db.subscription.count({ where: prepareWhere }),
+    db.subscription.findMany({ where: activateWhere, include: { profile: true, plan: true }, take: 6, orderBy: { createdAt: "asc" } }),
+    db.subscription.count({ where: activateWhere }),
   ]);
 
   const loggedRecently = new Set(logs.map((l) => l.profileId));
@@ -57,10 +63,11 @@ export async function getDashboard() {
     fresh,
     expired,
     toPrepare,
+    toActivate,
     plans,
     week,
     recentRenewals,
     inactive,
-    counts: { renewals, prepare: prepareCount, expired: expiredCount, inactive: inactiveAll.length },
+    counts: { renewals, prepare: prepareCount, activate: activateCount, expired: expiredCount, inactive: inactiveAll.length },
   };
 }

@@ -17,7 +17,7 @@ export function ChangePasswordForm() {
       </div>
       <Button variant="secondary" type="submit" disabled={pending}>
         {pending ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
-        {t.app.changePassword}
+        <span>{t.app.changePassword}</span>
       </Button>
       {state?.ok && <p className="text-sm text-success sm:col-span-2">{t.app.passwordChanged}</p>}
       {state?.error && (

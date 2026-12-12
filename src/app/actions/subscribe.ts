@@ -60,8 +60,11 @@ async function removeOrphanUploads(paths: unknown) {
   if (!Array.isArray(paths)) return;
   const list = paths.filter((p): p is string => typeof p === "string" && INTAKE_PATH.test(p)).slice(0, 40);
   if (!list.length) return;
-  const saved = await db.attachment.findMany({ where: { path: { in: list } }, select: { path: true } });
-  const keep = new Set(saved.map((a) => a.path));
+  const [saved, avatars] = await Promise.all([
+    db.attachment.findMany({ where: { path: { in: list } }, select: { path: true } }),
+    db.profile.findMany({ where: { avatarUrl: { in: list } }, select: { avatarUrl: true } }),
+  ]);
+  const keep = new Set([...saved.map((a) => a.path), ...avatars.map((p) => p.avatarUrl)]);
   const drop = list.filter((p) => !keep.has(p));
   if (drop.length) await createSupabaseAdmin().storage.from(STORAGE_BUCKET).remove(drop);
 }
@@ -105,14 +108,25 @@ async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode
   if (await db.profile.findUnique({ where: { phone: d.phone } })) return { ok: false, error: "phone_taken" };
   // A file already linked to someone else's request can't be claimed by a new one
   const allPaths = Object.values(d.files).flat();
-  if (await db.attachment.findFirst({ where: { path: { in: allPaths } }, select: { id: true } }))
+  if (
+    (await db.attachment.findFirst({ where: { path: { in: allPaths } }, select: { id: true } })) ||
+    (await db.profile.findFirst({ where: { avatarUrl: { in: allPaths } }, select: { id: true } }))
+  )
     return { ok: false, error: "invalid", fields: ["files"] };
 
   // No login yet: the admin reviews the file, then creates the trainee's username and password.
   try {
     const profile = await db.$transaction(async (tx) => {
       const p = await tx.profile.create({
-        data: { id: randomUUID(), fullName: d.fullName, fullNameEn: d.fullNameEn.replace(/\s+/g, " "), phone: d.phone, role: "TRAINEE" },
+        data: {
+          id: randomUUID(),
+          fullName: d.fullName,
+          fullNameEn: d.fullNameEn.replace(/\s+/g, " "),
+          phone: d.phone,
+          role: "TRAINEE",
+          // storage path of the cropped profile photo (shown through a signed URL)
+          avatarUrl: d.files.AVATAR[0] ?? null,
+        },
       });
       await tx.subscription.create({ data: { profileId: p.id, planId: plan.id, status: "PENDING" } });
       const intake = await tx.intake.create({
@@ -157,10 +171,9 @@ async function saveSubscription(input: IntakeInput): Promise<Result<{ memberCode
         },
       });
       const attachments = (Object.entries(d.files) as [FileKind, string[]][])
+        .filter((e): e is [Exclude<FileKind, "AVATAR">, string[]] => e[0] !== "AVATAR")
         .filter(([kind]) => kind !== "SUPPLEMENT" || d.canBuySupplements)
-        .flatMap(([kind, paths]) =>
-        paths.map((path) => ({ profileId: p.id, kind, path })),
-      );
+        .flatMap(([kind, paths]) => paths.map((path) => ({ profileId: p.id, kind, path })));
       if (attachments.length) await tx.attachment.createMany({ data: attachments });
       await tx.weightEntry.create({ data: { profileId: p.id, weightKg: d.weightKg } });
       // month 1 of the trainee's history holds the sign-up answers; its dates are set on activation

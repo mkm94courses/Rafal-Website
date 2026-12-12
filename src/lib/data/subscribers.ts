@@ -4,13 +4,26 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
 
-export const SUBSCRIBER_FILTERS = ["awaiting", "ACTIVE", "expiring", "PAUSED", "EXPIRED"] as const;
+export const SUBSCRIBER_FILTERS = ["awaiting", "ready", "ACTIVE", "expiring", "PAUSED", "EXPIRED"] as const;
 export type SubscriberFilter = (typeof SUBSCRIBER_FILTERS)[number];
+
+/** A trainee with both a course and a diet plan: nothing left to prepare. */
+export const PROGRAM_READY: Prisma.ProfileWhereInput = { courseId: { not: null }, dietPlanId: { not: null } };
+/** A trainee still missing a course or a diet plan. */
+export const PROGRAM_MISSING: Prisma.ProfileWhereInput = { OR: [{ courseId: null }, { dietPlanId: null }] };
+
+/** Profile condition behind a filter besides its subscription one: preparing vs. ready to activate. */
+function programWhere(status: string | undefined): Prisma.ProfileWhereInput | undefined {
+  if (status === "awaiting") return PROGRAM_MISSING;
+  if (status === "ready") return PROGRAM_READY;
+  return undefined;
+}
 
 /** Subscription condition behind each status filter (shared by the list and the counters). */
 function statusWhere(status: string | undefined, now: Date): Prisma.SubscriptionWhereInput | undefined {
   switch (status) {
-    case "awaiting":
+    case "awaiting": // still needs a course or a diet plan
+    case "ready": // has both, waits on activation
       return { status: { in: ["PENDING", "PREPARING"] } };
     case "expiring":
       return { status: "ACTIVE", endDate: { gte: now, lte: new Date(now.getTime() + 7 * DAY) } };
@@ -74,6 +87,8 @@ export async function listSubscribers({
   }
   const subFilter = subWhere(status, plan, now);
   if (subFilter) where.subscriptions = { some: subFilter };
+  const program = programWhere(status);
+  if (program) where.AND = [program];
 
   const rows = await db.profile.findMany({
     where,
@@ -92,7 +107,8 @@ export async function subscriberCounts(plan?: string) {
   const now = new Date();
   const count = (status?: string) => {
     const s = subWhere(status, plan, now);
-    return db.profile.count({ where: { role: "TRAINEE", ...(s && { subscriptions: { some: s } }) } });
+    const program = programWhere(status);
+    return db.profile.count({ where: { role: "TRAINEE", ...(s && { subscriptions: { some: s } }), ...(program && { AND: [program] }) } });
   };
   const [all, ...rest] = await Promise.all([count(), ...SUBSCRIBER_FILTERS.map((f) => count(f))]);
   return { all, ...Object.fromEntries(SUBSCRIBER_FILTERS.map((f, i) => [f, rest[i]])) } as Record<"all" | SubscriberFilter, number>;

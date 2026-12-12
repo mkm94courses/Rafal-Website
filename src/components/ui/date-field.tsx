@@ -147,7 +147,7 @@ export function DateField({
         <span className={cn("min-w-0 flex-1 truncate", !value && "text-ink-muted/70")}>{label || placeholder || t.common.pickDate}</span>
       </button>
 
-      <Floating anchor={btn} open={open} onClose={() => setOpen(false)} minWidth={300} label={t.common.pickDate}>
+      <Floating anchor={btn} open={open} onClose={() => setOpen(false)} minWidth={300} maxHeight={520} label={t.common.pickDate}>
         <div className="p-3">
           <div className="flex items-center justify-between gap-2 pb-2">
             <button type="button" onClick={() => shiftMonth(-1)} aria-label={t.common.previous} className="press grid size-10 place-items-center rounded-sm text-ink-muted transition-colors hover:bg-volt-soft hover:text-ink">

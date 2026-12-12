@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { addWeight } from "@/app/actions/trainee";
@@ -13,11 +13,43 @@ export function AddWeightForm({ disabled }: { disabled?: boolean }) {
   useEffect(() => {
     if (state?.ok) ref.current?.reset();
   }, [state]);
+  const error =
+    state && !state.ok
+      ? state.error === "preview"
+        ? t.subscribe.errors.preview
+        : state.error === "weight"
+          ? t.app.weightInvalid
+          : state.error === "readonly"
+            ? t.app.expiredSub
+            : t.subscribe.errors.invalid
+      : null;
   return (
-    <form ref={ref} action={action} className="card grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+    <form
+      ref={ref}
+      // Submitted by hand rather than through `action`, so React does not wipe the typed weight when the
+      // server answers with an error; the form is cleared only after a successful save (effect above).
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="card grid gap-3 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+    >
       <div>
-        <label className="label">{t.app.weightKg}</label>
-        <input name="weightKg" inputMode="decimal" required disabled={disabled} placeholder="0.0" className="input tabular-nums" />
+        <label htmlFor="weightKg" className="label">
+          {t.app.weightKg}
+        </label>
+        <input
+          id="weightKg"
+          name="weightKg"
+          inputMode="decimal"
+          autoComplete="off"
+          required
+          disabled={disabled}
+          placeholder="0.0"
+          aria-invalid={state?.error === "weight" || undefined}
+          className="input tabular-nums aria-invalid:border-danger"
+        />
       </div>
       <div>
         <label className="label">{t.app.date}</label>
@@ -25,10 +57,12 @@ export function AddWeightForm({ disabled }: { disabled?: boolean }) {
       </div>
       <Button type="submit" disabled={pending || disabled}>
         {pending ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
-        {t.app.addWeight}
+        <span>{t.app.addWeight}</span>
       </Button>
-      {state && !state.ok && (
-        <p className="text-sm text-danger sm:col-span-3">{state.error === "preview" ? t.subscribe.errors.preview : t.subscribe.errors.invalid}</p>
+      {error && (
+        <p role="alert" className="text-[14px] text-danger sm:col-span-3">
+          {error}
+        </p>
       )}
     </form>
   );

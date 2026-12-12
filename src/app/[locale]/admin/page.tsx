@@ -19,6 +19,7 @@ import {
   UserPlus,
   Zap,
   type LucideIcon,
+  Power,
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { fmt, formatDate, formatNumber } from "@/i18n/config";
@@ -26,6 +27,7 @@ import { getDashboard, staffGate } from "@/lib/data/admin";
 import { Badge, SectionHead, Skeleton, StatTile } from "@/components/ui/misc";
 import { createCourse } from "@/app/actions/admin";
 import { cn } from "@/lib/cn";
+import { avatarSrcs } from "@/lib/avatar";
 import { HoverHighlight } from "@/components/motion/hover-highlight";
 
 export default function AdminDashboard() {
@@ -49,6 +51,11 @@ async function Dashboard() {
   const g = a.dash.groups;
   const base = `/${locale}/admin`;
   const subs = `${base}/subscribers`;
+  // trainees' own photos for the lists below (one signing request for all of them)
+  const photos = await avatarSrcs(
+    [...(d?.recentRenewals ?? []), ...(d?.toPrepare ?? []), ...(d?.toActivate ?? []), ...(d?.expired ?? []), ...(d?.inactive ?? [])].map((x) => x.profile.avatarUrl),
+  );
+  const photoOf = (path: string | null) => (path ? photos[path] : undefined);
 
   const groups: TaskGroupProps[] = [
     {
@@ -63,6 +70,7 @@ async function Dashboard() {
       items: (d?.recentRenewals ?? []).map((r) => ({
         id: r.id,
         name: r.profile.fullName,
+        photo: photoOf(r.profile.avatarUrl),
         meta: locale === "ar" ? r.plan.nameAr : r.plan.nameEn,
         href: `${subs}/${r.profileId}`,
       })),
@@ -79,7 +87,25 @@ async function Dashboard() {
       items: (d?.toPrepare ?? []).map((s) => ({
         id: s.id,
         name: s.profile.fullName,
+        photo: photoOf(s.profile.avatarUrl),
         meta: formatDate(s.createdAt, locale),
+        href: `${subs}/${s.profileId}`,
+      })),
+    },
+    {
+      id: "activate",
+      title: g.activate.title,
+      sub: g.activate.sub,
+      empty: g.activate.empty,
+      icon: Power,
+      tone: "accent",
+      count: d?.counts.activate ?? 0,
+      href: `${subs}?status=ready`,
+      items: (d?.toActivate ?? []).map((s) => ({
+        id: s.id,
+        name: s.profile.fullName,
+        photo: photoOf(s.profile.avatarUrl),
+        meta: locale === "ar" ? s.plan.nameAr : s.plan.nameEn,
         href: `${subs}/${s.profileId}`,
       })),
     },
@@ -95,6 +121,7 @@ async function Dashboard() {
       items: (d?.expired ?? []).map((s) => ({
         id: s.id,
         name: s.profile.fullName,
+        photo: photoOf(s.profile.avatarUrl),
         meta: s.endDate ? formatDate(s.endDate, locale) : undefined,
         href: `${subs}/${s.profileId}`,
       })),
@@ -111,6 +138,7 @@ async function Dashboard() {
       items: (d?.inactive ?? []).map((s) => ({
         id: s.profileId,
         name: s.profile.fullName,
+        photo: photoOf(s.profile.avatarUrl),
         href: `${subs}/${s.profileId}`,
       })),
     },
@@ -201,7 +229,8 @@ async function Dashboard() {
           title={a.dash.tasks}
           sub={a.dash.tasksSub}
         />
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* an odd last card takes the full row instead of leaving a hole */}
+        <div className="grid gap-4 md:grid-cols-2 md:[&>*:last-child:nth-child(odd)]:col-span-2">
           {groups.map((grp, i) => (
             <TaskGroup
               {...grp}
@@ -375,7 +404,7 @@ type TaskGroupProps = {
   tone: GroupTone;
   count: number;
   href: string;
-  items: { id: string; name: string; meta?: string; href: string }[];
+  items: { id: string; name: string; photo?: string; meta?: string; href: string }[];
 };
 
 function TaskGroup({
@@ -429,8 +458,13 @@ function TaskGroup({
                     data-hl
                     className="press group relative z-10 flex min-h-13 items-center gap-3 px-3 py-2.5"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full border border-line-strong text-[14px] font-semibold">
-                      {it.name.charAt(0)}
+                    <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-line-strong text-[14px] font-semibold">
+                      {it.photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={it.photo} alt="" loading="lazy" className="size-full object-cover" />
+                      ) : (
+                        it.name.charAt(0)
+                      )}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-medium">{it.name}</p>

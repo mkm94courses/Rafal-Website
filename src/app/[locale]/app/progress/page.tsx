@@ -8,6 +8,7 @@ import { AddWeightForm } from "@/components/app/add-weight";
 import { WeightChart } from "@/components/app/weight-chart";
 import { EmptyState, PageHeader, SectionTitle, Skeleton, StatTile } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
+import { SubscriptionGate } from "@/components/app/subscription-gate";
 
 export default function ProgressPage() {
   return (
@@ -21,6 +22,7 @@ async function Progress() {
   const { locale, t } = await getI18n();
   await requireAppPage("progress", locale);
   const me = await getTrainee(locale);
+  if (me?.blocked) return <SubscriptionGate me={me} />;
   const [entries, intake] = me
     ? await Promise.all([
         db.weightEntry.findMany({ where: { profileId: me.profile.id }, orderBy: { date: "asc" } }),

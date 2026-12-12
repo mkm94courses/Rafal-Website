@@ -56,6 +56,7 @@ import { cn } from "@/lib/cn";
 import { DateField } from "@/components/ui/date-field";
 import { Select } from "@/components/ui/select";
 import { memberId } from "@/lib/member-id";
+import { avatarSrc } from "@/lib/avatar";
 
 type Tab = "overview" | "history" | "account";
 const TABS: Tab[] = ["overview", "history", "account"];
@@ -127,6 +128,7 @@ async function Subscriber({
     db.dietPlan.findMany({ where: { isTemplate: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     hasLoginAccount(p.id, p.username),
   ]);
+  const photo = await avatarSrc(p.avatarUrl);
   const urls = tab === "history" ? await signedUrls(history.attachments.map((x) => x.path)).catch(() => ({}) as Record<string, string>) : {};
 
   const sub = p.subscriptions[0];
@@ -162,13 +164,20 @@ async function Subscriber({
       {/* ───────── Header: who, how to reach them, where they stand ───────── */}
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center gap-5 p-5 sm:p-6">
-          <span className="grid size-16 shrink-0 place-items-center rounded-full bg-volt text-[26px] font-bold text-on-volt">
-            {p.fullName.charAt(0)}
-          </span>
+          {photo ? (
+            <a href={photo} target="_blank" rel="noreferrer" aria-label={localName(p.fullName, p.fullNameEn, locale)} className="press block size-16 shrink-0 overflow-hidden rounded-full ring-2 ring-volt ring-offset-2 ring-offset-surface-raised">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo} alt="" className="size-full object-cover" />
+            </a>
+          ) : (
+            <span className="grid size-16 shrink-0 place-items-center rounded-full bg-volt text-[26px] font-bold text-on-volt">
+              {p.fullName.charAt(0)}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <h1 className="text-[26px] leading-tight font-extrabold sm:text-[32px]">{localName(p.fullName, p.fullNameEn, locale)}</h1>
-              <StatusPill sub={sub} t={t} />
+              <StatusPill sub={sub} t={t} ready={!!p.courseId && !!p.dietPlanId} />
             </div>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink-muted">
               <span className="font-mono text-ink" dir="ltr">
@@ -324,7 +333,7 @@ async function Subscriber({
         <div className="grid gap-12 pt-2">
           {/* Subscription */}
           <section aria-labelledby="sub-title">
-            <SectionHead id="sub-title" icon={CalendarRange} title={mb.subscription} sub={mb.subscriptionSub} action={<StatusPill sub={sub} t={t} />} />
+            <SectionHead id="sub-title" icon={CalendarRange} title={mb.subscription} sub={mb.subscriptionSub} action={<StatusPill sub={sub} t={t} ready={!!p.courseId && !!p.dietPlanId} />} />
             {sub ? (
               <div className="card grid overflow-hidden md:grid-cols-2">
                 <div className="p-5 sm:p-6">
@@ -486,7 +495,7 @@ async function Subscriber({
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <div className="card p-5 sm:p-6">
               <CardTitle icon={IdCard} title={mb.card} />
-              <MemberIdCard locale={locale} t={t} brand={t.brand.name} member={p} sub={sub} />
+              <MemberIdCard locale={locale} t={t} brand={t.brand.name} member={p} sub={sub} photo={photo} ready={!!p.courseId && !!p.dietPlanId} />
             </div>
             <div className="grid gap-4">
               <div className="card p-5 sm:p-6">

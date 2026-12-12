@@ -74,6 +74,8 @@ export const intakeSchema = z
       SUPPLEMENT: z.array(uploadPath).max(4).default([]),
       DIET_HISTORY: z.array(uploadPath).max(6).default([]),
       HOME_EQUIPMENT: z.array(uploadPath).max(8).default([]),
+      // the cropped profile photo (optional); saved on the profile, not as an attachment
+      AVATAR: z.array(uploadPath).max(1).default([]),
     }),
   })
   .superRefine((d, ctx) => {
@@ -84,6 +86,9 @@ export const intakeSchema = z
 
 export type IntakeInput = z.input<typeof intakeSchema>;
 export type FileKind = keyof IntakeInput["files"];
-export const FILE_KINDS: readonly FileKind[] = ["RECEIPT", "LAB_TEST", "BODY_PHOTO", "SUPPLEMENT", "DIET_HISTORY", "HOME_EQUIPMENT"];
+export const FILE_KINDS: readonly FileKind[] = ["RECEIPT", "LAB_TEST", "BODY_PHOTO", "SUPPLEMENT", "DIET_HISTORY", "HOME_EQUIPMENT", "AVATAR"];
+
+/** A trainee's own profile photo, uploaded after sign-up: avatars/<profile id>/<uuid>.jpg */
+export const AVATAR_PATH = /^avatars\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/;
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;

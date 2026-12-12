@@ -10,6 +10,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/ui/brand-icons";
 import { Chips, Choice, Field, FilePicker, MultiChoice, StepBar, TextArea, TextInput, UnitInput } from "@/components/forms/fields";
 import { MeasurePicker } from "@/components/forms/measure-picker";
+import { AvatarInput } from "@/components/ui/avatar-input";
 import { useMarkDirty } from "@/components/forms/leave-guard";
 import { intakeSchema, MAX_UPLOAD_BYTES, type FileKind, type IntakeInput } from "@/lib/validation/intake";
 import { createUploadTargets, discardUploads, submitSubscription } from "@/app/actions/subscribe";
@@ -30,6 +31,7 @@ const emptyFiles: Record<FileKind, File[]> = {
   SUPPLEMENT: [],
   DIET_HISTORY: [],
   HOME_EQUIPMENT: [],
+  AVATAR: [],
 };
 
 /** Allowed number ranges (same as intakeSchema), used to tell the trainee exactly what is accepted. */
@@ -46,7 +48,7 @@ const RANGE: Record<string, [number, number]> = {
 const NUMERIC = new Set(Object.keys(RANGE));
 
 /** Most files the server accepts per kind (see intakeSchema). */
-const MAX_FILES: Record<FileKind, number> = { RECEIPT: 1, LAB_TEST: 6, BODY_PHOTO: 8, SUPPLEMENT: 4, DIET_HISTORY: 6, HOME_EQUIPMENT: 8 };
+const MAX_FILES: Record<FileKind, number> = { RECEIPT: 1, LAB_TEST: 6, BODY_PHOTO: 8, SUPPLEMENT: 4, DIET_HISTORY: 6, HOME_EQUIPMENT: 8, AVATAR: 1 };
 const ALLOWED_EXT = ["jpg", "jpeg", "png", "webp", "heic", "pdf"];
 const extOf = (f: File) => (f.name.includes(".") ? f.name.split(".").pop()!.toLowerCase() : "");
 
@@ -66,6 +68,15 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
   const [step, setStep] = useState(0);
   const [data, setData] = useState<Partial<Data>>({ experienceTypes: [], goals: [], meatPreferences: [] });
   const [files, setFiles] = useState(emptyFiles);
+  // preview of the cropped profile photo (a data URL: nothing to release)
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const pickAvatar = (f: File | null) => {
+    setFileKind("AVATAR", f ? [f] : []);
+    if (!f) return setAvatarPreview(null);
+    const reader = new FileReader();
+    reader.onload = () => setAvatarPreview(String(reader.result));
+    reader.readAsDataURL(f);
+  };
   /** field (or file kind) → what is wrong and what is needed */
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"idle" | "uploading" | "sending">("idle");
@@ -165,6 +176,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
     eatingReason: s.eatingReason,
     HOME_EQUIPMENT: s.homeEquipment,
     RECEIPT: s.uploadReceipt,
+    AVATAR: t.avatar.label,
   };
   const unitOf = (k: string) => (k === "age" ? s.years : k.endsWith("Kg") ? t.common.kg : t.common.cm);
 
@@ -298,7 +310,7 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
       setMessage(s.errors[targets.error] ?? s.errors.server);
       return;
     }
-    const paths: Record<FileKind, string[]> = { RECEIPT: [], LAB_TEST: [], BODY_PHOTO: [], SUPPLEMENT: [], DIET_HISTORY: [], HOME_EQUIPMENT: [] };
+    const paths: Record<FileKind, string[]> = { RECEIPT: [], LAB_TEST: [], BODY_PHOTO: [], SUPPLEMENT: [], DIET_HISTORY: [], HOME_EQUIPMENT: [], AVATAR: [] };
     const storage = createSupabaseBrowser().storage.from(STORAGE_BUCKET);
     const results = await Promise.allSettled(
       targets.data.map(async (tg, i) => {
@@ -525,6 +537,20 @@ export function SubscribeFlow({ plans, initialSlug, whatsapp }: { plans: FlowPla
                       </div>
                     </div>
                     <PlanPill name={planName} onChange={() => (setStage(0), setMessage(null), setErrors({}))} label={s.planType} change={s.change} />
+                  </div>
+                  {/* optional profile photo: cropped round (1:1) before it is kept */}
+                  <div className="rounded-md border border-line bg-surface-raised p-4">
+                    <p className="text-[15px] font-medium">
+                      {t.avatar.label} <span className="text-[13px] font-normal text-ink-muted">({t.avatar.optional})</span>
+                    </p>
+                    <p className="mt-0.5 mb-3 text-[14px] text-ink-muted">{t.avatar.hint}</p>
+                    <AvatarInput
+                      src={avatarPreview}
+                      name={data.fullName ?? ""}
+                      onChange={pickAvatar}
+                      onRemove={() => pickAvatar(null)}
+                    />
+                    {e("AVATAR") && <p className="mt-2 text-[13px] text-danger">{e("AVATAR")}</p>}
                   </div>
                   <Field label={s.fullName} required error={e("fullName")}>
                     <TextInput value={data.fullName ?? ""} onChange={(e) => set("fullName", e.target.value)} autoComplete="name" error={err("fullName")} />
@@ -918,7 +944,7 @@ function PlanPill({ name, onChange, label, change }: { name: string; onChange: (
 function StepNum({ n, done }: { n: number; done?: boolean }) {
   return (
     <span className={cn("grid size-9 shrink-0 place-items-center font-mono text-[13px]", done ? "text-success" : "text-ink-muted")}>
-      {done ? <Check className="size-5" /> : String(n).padStart(2, "0")}
+      {done ? <Check className="size-5" /> : <span>{String(n).padStart(2, "0")}</span>}
     </span>
   );
 }

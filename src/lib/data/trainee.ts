@@ -22,8 +22,10 @@ export const getTrainee = cache(async (locale: Locale) => {
   });
   const now = Date.now();
   const expired = sub?.status === "EXPIRED" || (!!sub?.endDate && sub.endDate.getTime() < now);
-  const ready = sub?.status === "ACTIVE" || sub?.status === "PAUSED" || expired;
-  return { profile, sub, expired, ready };
+  // Only an active subscription opens the app. An expired one stays open read-only (so the trainee can
+  // still see their history and ask to renew); pending, preparing, paused or none shows the gate screen.
+  const blocked = !expired && sub?.status !== "ACTIVE";
+  return { profile, sub, expired, blocked };
 });
 
 export function subscriptionProgress(start?: Date | null, end?: Date | null) {

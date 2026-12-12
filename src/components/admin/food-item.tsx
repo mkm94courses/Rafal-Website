@@ -134,7 +134,7 @@ function SaveButton({ label }: { label: string }) {
   return (
     <button type="submit" disabled={pending} className={buttonClass("primary", "md")}>
       {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-      {label}
+      <span>{label}</span>
     </button>
   );
 }

@@ -8,6 +8,7 @@ import { PrintButton } from "@/components/app/print-button";
 import { EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { cn } from "@/lib/cn";
 import { mealLabel, mealStyle } from "@/lib/meal-types";
+import { SubscriptionGate } from "@/components/app/subscription-gate";
 
 
 export default function DietPage({ searchParams }: PageProps<"/[locale]/app/diet">) {
@@ -22,6 +23,7 @@ async function Diet({ searchParams }: { searchParams: PageProps<"/[locale]/app/d
   const { locale, t } = await getI18n();
   await requireAppPage("diet", locale);
   const [{ opt }, me] = await Promise.all([searchParams, getTrainee(locale)]);
+  if (me?.blocked) return <SubscriptionGate me={me} />;
   const plan = me ? await getDietFor(me.profile.dietPlanId) : null;
 
   if (!plan) {

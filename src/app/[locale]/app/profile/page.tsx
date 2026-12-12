@@ -10,6 +10,9 @@ import { LangSwitch } from "@/components/ui/lang-switch";
 import { WebsiteLink } from "@/components/ui/website-link";
 import { Badge, SectionTitle, Skeleton } from "@/components/ui/misc";
 import { memberId } from "@/lib/member-id";
+import { SubscriptionGate } from "@/components/app/subscription-gate";
+import { AvatarEditor } from "@/components/app/avatar-editor";
+import { avatarSrc } from "@/lib/avatar";
 
 export default function ProfilePage() {
   return (
@@ -23,6 +26,7 @@ async function Profile() {
   const { locale, t } = await getI18n();
   const s = t.subscribe;
   const me = await getTrainee(locale);
+  if (me?.blocked) return <SubscriptionGate me={me} />;
   const [intake, attachments] = me
     ? await Promise.all([
         db.intake.findUnique({ where: { profileId: me.profile.id } }),
@@ -31,6 +35,7 @@ async function Profile() {
     : [null, []];
   const urls = await signedUrls(attachments.map((a) => a.path)).catch(() => ({}) as Record<string, string>);
   const name = me ? localName(me.profile.fullName, me.profile.fullNameEn, locale) : t.app.trainee;
+  const photo = await avatarSrc(me?.profile.avatarUrl);
 
   const kv = (label: string, value?: string | number | null) => (
     <div className="flex items-center justify-between gap-4 py-3 text-[15px]">
@@ -42,11 +47,10 @@ async function Profile() {
   return (
     <div className="grid gap-6 pt-6 lg:pt-10">
       {/* identity */}
-      <section className="card flex items-center gap-4 p-5">
-        <span className="grid size-16 shrink-0 place-items-center rounded-full border border-line-strong text-[28px] font-bold">{name.charAt(0)}</span>
-        <div className="min-w-0 flex-1">
+      <section className="card p-5">
+        <AvatarEditor src={photo} name={name}>
           <h1 className="truncate text-[28px]">{name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[13px] text-ink-muted">
+          <div className="mt-1 mb-1 flex flex-wrap items-center gap-3 font-mono text-[13px] text-ink-muted">
             <span className="flex items-center gap-1" dir="ltr">
               <IdCard className="size-3.5" />
               {me ? memberId(me.profile.memberCode) : "—"}
@@ -56,7 +60,7 @@ async function Profile() {
               {me?.profile.phone ?? "—"}
             </span>
           </div>
-        </div>
+        </AvatarEditor>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">

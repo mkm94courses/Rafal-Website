@@ -1,4 +1,4 @@
-import { AlarmClock, CircleCheck, CirclePause, Hourglass, Loader, TimerOff, type LucideIcon } from "lucide-react";
+import { AlarmClock, CircleCheck, CirclePause, Hourglass, Loader, Power, TimerOff, type LucideIcon } from "lucide-react";
 import { Badge, type Tone } from "@/components/ui/misc";
 import type { Dict } from "@/i18n/dictionaries/ar";
 import { cn } from "@/lib/cn";
@@ -6,18 +6,23 @@ import { cn } from "@/lib/cn";
 type Sub = { status: "PENDING" | "PREPARING" | "ACTIVE" | "PAUSED" | "EXPIRED"; endDate: Date | null } | undefined;
 export type SubState = NonNullable<ReturnType<typeof subState>>;
 
-export function subState(sub: Sub) {
+/**
+ * What the subscription's state means right now. `ready`: the trainee already has both a course and
+ * a diet plan, so a not-yet-active subscription only waits on activation (not on preparation).
+ */
+export function subState(sub: Sub, ready = false) {
   if (!sub) return null;
   const now = Date.now();
+  if ((sub.status === "PENDING" || sub.status === "PREPARING") && ready) return "READY" as const;
   if (sub.status === "ACTIVE" && sub.endDate && sub.endDate.getTime() < now) return "EXPIRED" as const;
   if (sub.status === "ACTIVE" && sub.endDate && sub.endDate.getTime() - now < 7 * 86_400_000) return "EXPIRING" as const;
   return sub.status;
 }
 
-const tones: Record<string, Tone> = { PENDING: "ink", PREPARING: "ink", ACTIVE: "success", PAUSED: "muted", EXPIRED: "danger", EXPIRING: "accent" };
+const tones: Record<string, Tone> = { PENDING: "ink", PREPARING: "ink", READY: "accent", ACTIVE: "success", PAUSED: "muted", EXPIRED: "danger", EXPIRING: "accent" };
 
-export function StatusBadge({ sub, t }: { sub: Sub; t: Dict }) {
-  const s = subState(sub);
+export function StatusBadge({ sub, t, ready }: { sub: Sub; t: Dict; ready?: boolean }) {
+  const s = subState(sub, ready);
   if (!s) return <Badge>—</Badge>;
   return <Badge tone={tones[s]}>{t.status[s]}</Badge>;
 }
@@ -31,6 +36,7 @@ export type StatusTone = "volt" | "success" | "warn" | "danger" | "muted" | "ink
 export const stateTone: Record<SubState, StatusTone> = {
   PENDING: "volt",
   PREPARING: "volt",
+  READY: "volt",
   ACTIVE: "success",
   EXPIRING: "warn",
   EXPIRED: "danger",
@@ -55,6 +61,7 @@ export const toneClass: Record<StatusTone, { text: string; bar: string; soft: st
 export const stateIcon: Record<SubState, LucideIcon> = {
   PENDING: Hourglass,
   PREPARING: Loader,
+  READY: Power,
   ACTIVE: CircleCheck,
   EXPIRING: AlarmClock,
   EXPIRED: TimerOff,
@@ -62,8 +69,8 @@ export const stateIcon: Record<SubState, LucideIcon> = {
 };
 
 /** Filled status pill: soft tone background, icon and word (never colour alone). */
-export function StatusPill({ sub, t, className }: { sub: Sub; t: Dict; className?: string }) {
-  const s = subState(sub);
+export function StatusPill({ sub, t, ready, className }: { sub: Sub; t: Dict; ready?: boolean; className?: string }) {
+  const s = subState(sub, ready);
   if (!s) return <span className="mono-label text-ink-muted">—</span>;
   const c = toneClass[stateTone[s]];
   const Icon = stateIcon[s];

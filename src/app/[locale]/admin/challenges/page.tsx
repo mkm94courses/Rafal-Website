@@ -287,7 +287,7 @@ async function Challenges({ searchParams }: { searchParams: PageProps<"/[locale]
                     )}
                   >
                     {ok ? <Check className="size-3.5" /> : <X className="size-3.5" />}
-                    {ok ? a.approved : a.rejected}
+                    <span>{ok ? a.approved : a.rejected}</span>
                   </span>
                 </li>
               );

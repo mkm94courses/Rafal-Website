@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { MuscleFigure } from "@/components/ui/muscle-figure";
 import { muscleOf } from "@/lib/muscles";
 import { normalizeTargets, rowValues, SECTION_COLORS, SECTIONS } from "@/lib/workout-sections";
+import { SubscriptionGate } from "@/components/app/subscription-gate";
 
 export default function TrainPage({ searchParams }: PageProps<"/[locale]/app/train">) {
   return (
@@ -24,6 +25,7 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
   const { locale, t } = await getI18n();
   await requireAppPage("train", locale);
   const [{ day }, me] = await Promise.all([searchParams, getTrainee(locale)]);
+  if (me?.blocked) return <SubscriptionGate me={me} />;
   const course = me ? await getCourseFor(me.profile.courseId) : null;
   const base = `/${locale}/app/train`;
 

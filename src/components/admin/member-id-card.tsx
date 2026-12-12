@@ -10,6 +10,10 @@ type Props = {
   t: Dict;
   brand: string;
   member: { fullName: string; fullNameEn?: string | null; memberCode: number; username: string | null; createdAt: Date };
+  /** signed URL of the trainee's profile photo, when they uploaded one */
+  photo?: string | null;
+  /** has both a course and a diet plan (a not-yet-active subscription then waits on activation) */
+  ready?: boolean;
   sub?: {
     status: "PENDING" | "PREPARING" | "ACTIVE" | "PAUSED" | "EXPIRED";
     startDate: Date | null;
@@ -22,7 +26,7 @@ type Props = {
  * The trainee's ID card: a credit-card-shaped identity, drawn after the
  * "ID card" mark (portrait on one side, details as lines on the other).
  */
-export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
+export function MemberIdCard({ locale, t, brand, member, sub, photo, ready }: Props) {
   const a = t.admin;
   const code = memberId(member.memberCode);
   const date = (d?: Date | null) => (d ? formatDate(d, locale) : "—");
@@ -43,7 +47,7 @@ export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
 
         {/* Portrait + identity */}
         <div className="mt-auto flex items-end gap-4">
-          <Portrait initial={member.fullName.trim().charAt(0)} />
+          <Portrait initial={member.fullName.trim().charAt(0)} photo={photo} />
           <div className="min-w-0 flex-1 pb-0.5">
             <h1 className="truncate text-[20px] leading-tight sm:text-[24px]">{localName(member.fullName, member.fullNameEn, locale)}</h1>
             {member.fullNameEn && (
@@ -74,15 +78,22 @@ export function MemberIdCard({ locale, t, brand, member, sub }: Props) {
             </p>
           </div>
           <Barcode seed={member.memberCode} />
-          <StatusBadge sub={sub} t={t} />
+          <StatusBadge sub={sub} t={t} ready={ready} />
         </div>
       </div>
     </div>
   );
 }
 
-/** Head-and-shoulders frame (as in the ID-card mark) with the member's initial in the head. */
-function Portrait({ initial }: { initial: string }) {
+/** The trainee's photo, or a head-and-shoulders frame (as in the ID-card mark) with their initial in the head. */
+function Portrait({ initial, photo }: { initial: string; photo?: string | null }) {
+  if (photo)
+    return (
+      <div className="relative size-20 shrink-0 overflow-hidden rounded-[10px] border border-line-strong bg-surface-sunken sm:size-24">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo} alt="" className="size-full object-cover" />
+      </div>
+    );
   return (
     <div className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-line-strong bg-surface-sunken sm:size-24">
       <svg viewBox="0 0 96 96" className="absolute inset-0 size-full text-line-strong" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>

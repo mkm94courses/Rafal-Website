@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Apple, ArrowUpRight, CalendarDays, Clock3, Dumbbell, Flame, Hourglass, Play, Trophy, Weight } from "lucide-react";
+import { Apple, ArrowUpRight, BadgeCheck, CalendarCheck, CalendarDays, CircleAlert, Clock3, Dumbbell, Flame, Hourglass, ListChecks, Play, Trophy, Weight } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import { dayName, formatDate, formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { getCourseFor, getPoints, getTrainee, getWorkoutDates, subscriptionProgress } from "@/lib/data/trainee";
-import { MonthCalendar } from "@/components/app/calendar";
+import { MonthCalendar, monthLabel } from "@/components/app/calendar";
 import { RenewButton } from "@/components/app/renew-button";
-import { Badge, ProgressRing, SectionTitle, Skeleton } from "@/components/ui/misc";
+import { ProgressRing, Skeleton } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { muscleOf } from "@/lib/muscles";
 import { cn } from "@/lib/cn";
 import { getSiteContent } from "@/lib/data/public";
 import { isShown, type AppPart } from "@/lib/site-config";
+import { avatarSrc } from "@/lib/avatar";
+import { SubscriptionGate } from "@/components/app/subscription-gate";
 
 export default function TraineeHome() {
   return (
@@ -25,6 +27,7 @@ export default function TraineeHome() {
 async function Home() {
   const { locale, t } = await getI18n();
   const me = await getTrainee(locale);
+  if (me?.blocked) return <SubscriptionGate me={me} />;
   const profile = me?.profile;
   const sub = me?.sub;
 
@@ -46,6 +49,7 @@ async function Home() {
   const prog = subscriptionProgress(sub?.startDate, sub?.endDate);
   const nextDayIndex = course?.days.length ? done.size % course.days.length : 0;
   const nextDay = course?.days[nextDayIndex];
+  const photo = await avatarSrc(profile?.avatarUrl);
   const firstName = profile ? localName(profile.fullName, profile.fullNameEn, locale).split(" ")[0] : t.app.trainee;
   const base = `/${locale}/app`;
   // Settings → Show & hide: home widgets and whole sections the admin switched off
@@ -59,144 +63,214 @@ async function Home() {
     on("train") && <QuickTile key="t" href={`${base}/train`} icon={Flame} label={t.app.monthWorkouts} value={formatNumber(done.size, "en")} />,
   ].filter(Boolean);
 
+  // The "file is with the captain" banner names only what the trainee is still missing, and goes away
+  // once both a training program and a diet plan are assigned (whatever the subscription status says).
+  const missingCourse = !!profile && !course;
+  const missingDiet = !!profile && !profile.dietPlanId;
+  const pendingSub = missingCourse && missingDiet ? t.app.pendingSub : missingCourse ? t.app.pendingSubCourse : t.app.pendingSubDiet;
+  const todayLabel = formatDate(new Date(), locale, { weekday: "long", day: "numeric", month: "long", year: undefined });
+  const statusTone = me?.expired ? "danger" : sub?.status === "ACTIVE" ? "success" : "muted";
+  const muscles = nextDay ? [...new Set(nextDay.items.map((i) => muscleOf(i.exercise.muscle)))].slice(0, 4) : [];
+
   return (
-    <div className="grid gap-6 pt-4 lg:pt-10">
-      {/* Header */}
-      <header className="rule flex items-end justify-between gap-3">
-        <div>
-          <p className="mono-label text-ink-muted">{t.app.hello}</p>
-          <h1 className="mt-1 text-[32px] md:text-[40px]">{firstName}</h1>
+    <div className="grid gap-6 pt-4 lg:gap-8 lg:pt-10">
+      {/* Header — who, and what day it is */}
+      <header className="flex items-center justify-between gap-4 border-b border-line pb-5">
+        <div className="flex min-w-0 items-center gap-4">
+          <Link
+            href={`${base}/profile`}
+            className="press grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-volt-soft text-[22px] font-bold text-accent ring-2 ring-volt/60 ring-offset-2 ring-offset-surface"
+            aria-label={t.app.nav.profile}
+          >
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo} alt="" className="size-full object-cover" />
+            ) : (
+              firstName.charAt(0)
+            )}
+          </Link>
+          <div className="min-w-0">
+            <p className="text-[15px] text-ink-muted">{t.app.hello}</p>
+            <h1 className="truncate text-[30px] leading-tight font-bold md:text-[36px]">{firstName}</h1>
+          </div>
         </div>
-        <Link
-          href={`${base}/profile`}
-          className="grid size-11 place-items-center rounded-full border border-line-strong text-[17px] font-bold"
-          aria-label={t.app.nav.profile}
-        >
-          {firstName.charAt(0)}
-        </Link>
+        <p className="hidden shrink-0 items-center gap-2 rounded-sm border border-line px-3 py-2 text-[14px] text-ink-muted sm:flex">
+          <CalendarDays className="size-4" />
+          {todayLabel}
+        </p>
       </header>
 
-      {/* State banners */}
-      {me && !me.ready && (
-        <div className="flex items-start gap-4 rounded-md bg-surface-raised p-4">
-          <Hourglass className="mt-1 size-6 shrink-0 text-ink-muted" />
+      {/* State banners — the whole block is tinted, no edge stripes */}
+      {me && !me.expired && (missingCourse || missingDiet) && (
+        <div className="flex items-start gap-4 rounded-md bg-warn-soft p-5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-md bg-warn/15 text-warn">
+            <Hourglass className="size-5" />
+          </span>
           <div>
-            <p className="font-semibold">{t.app.pendingTitle}</p>
-            <p className="mt-1 text-[15px] text-ink-muted">{t.app.pendingSub}</p>
+            <p className="text-[17px] font-bold">{t.app.pendingTitle}</p>
+            <p className="mt-1 text-[15px] leading-relaxed text-ink/80">{pendingSub}</p>
           </div>
         </div>
       )}
       {me?.expired && (
-        <div className="rounded-md border border-danger bg-danger-soft p-5">
-          <p className="font-semibold text-danger">{t.app.expiredTitle}</p>
-          <p className="mb-4 mt-1 text-[15px] text-ink-muted">{t.app.expiredSub}</p>
-          <RenewButton sent={!!renewalOpen} />
+        <div className="flex items-start gap-4 rounded-md bg-danger-soft p-5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-md bg-danger/15 text-danger">
+            <CircleAlert className="size-5" />
+          </span>
+          <div>
+            <p className="text-[17px] font-bold text-danger">{t.app.expiredTitle}</p>
+            <p className="mb-4 mt-1 text-[15px] leading-relaxed text-ink/80">{t.app.expiredSub}</p>
+            <RenewButton sent={!!renewalOpen} />
+          </div>
         </div>
       )}
 
-      <div className={showToday ? "grid gap-4 lg:grid-cols-[1.2fr_1fr]" : "grid gap-4"}>
-        {/* Subscription */}
-        <section className="card p-5">
-          <div className="flex items-center justify-between gap-3">
-            <p className="mono-label text-ink-muted">{t.app.subscription}</p>
-            {sub && <Badge tone={me?.expired ? "danger" : sub.status === "ACTIVE" ? "success" : "muted"}>{me?.expired ? t.status.EXPIRED : t.status[sub.status]}</Badge>}
-          </div>
-          <p className="mt-2 text-[20px] font-bold">{sub ? (locale === "ar" ? sub.plan.nameAr : sub.plan.nameEn) : "—"}</p>
-          <div className="mt-5 flex items-center gap-6">
-            <ProgressRing value={prog.total ? 1 - prog.ratio : 0} size={120} stroke={6}>
-              <div>
-                <p className="metric text-[36px] leading-none">{formatNumber(prog.left, "en")}</p>
-                <p className="mt-1 text-[12px] text-ink-muted">{t.app.remaining}</p>
-              </div>
-            </ProgressRing>
-            <dl className="grid flex-1 divide-y divide-line text-[15px]">
-              <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="flex items-center gap-2 text-ink-muted">
-                  <CalendarDays className="size-4" />
-                  {t.app.started}
-                </dt>
-                <dd className="font-mono text-[13px]">{sub?.startDate ? formatDate(sub.startDate, locale) : "—"}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2 py-2.5">
-                <dt className="flex items-center gap-2 text-ink-muted">
-                  <Clock3 className="size-4" />
-                  {t.app.ends}
-                </dt>
-                <dd className="font-mono text-[13px]">{sub?.endDate ? formatDate(sub.endDate, locale) : "—"}</dd>
-              </div>
-              <div className="pt-3">
-                <div className="mb-2 flex justify-between font-mono text-[12px] text-ink-muted">
-                  <span>
-                    {t.app.elapsed} {formatNumber(prog.elapsed, "en")}
-                  </span>
-                  <span>
-                    {formatNumber(prog.total, "en")} {t.common.days}
-                  </span>
-                </div>
-                <div className="h-1 bg-line">
-                  <div className="h-full bg-ink transition-all duration-150" style={{ width: `${prog.ratio * 100}%` }} />
-                </div>
-              </div>
-            </dl>
-          </div>
-        </section>
-
-        {/* Today workout — the one Volt action on this screen */}
-        {showToday && (
-        <section className="card flex flex-col p-5">
-          <div className="flex items-center justify-between">
-            <p className="mono-label text-ink-muted">{t.app.todayWorkout}</p>
-            <Dumbbell className="size-5 text-ink-muted" />
+      {/* Today's workout — the hero and the one Volt action on this screen */}
+      {showToday && (
+        <section className="card overflow-hidden bg-linear-to-br rtl:bg-linear-to-bl from-volt-soft to-surface-raised to-70% p-5 md:p-7">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 place-items-center rounded-md bg-volt text-on-volt">
+              <Dumbbell className="size-5" />
+            </span>
+            <p className="text-[15px] font-semibold text-ink-muted">{t.app.todayWorkout}</p>
           </div>
           {nextDay ? (
-            <div className="mt-2 flex flex-1 flex-col">
-              <p className="mt-1 text-[24px] font-bold">{dayName(nextDay.order, locale)}</p>
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                {[...new Set(nextDay.items.map((i) => muscleOf(i.exercise.muscle)))].slice(0, 4).map((mu) => (
-                  <Badge key={mu}>{t.muscles[mu]}</Badge>
-                ))}
+            <div className="mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+              <div className="min-w-0">
+                <h2 className="text-[32px] leading-tight font-bold md:text-[40px]">{dayName(nextDay.order, locale)}</h2>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {muscles.map((mu) => (
+                    <span key={mu} className="rounded-sm border border-line-strong/70 bg-surface/40 px-3 py-1.5 text-[14px] font-medium">
+                      {t.muscles[mu]}
+                    </span>
+                  ))}
+                  <span className="flex items-center gap-1.5 px-1 text-[15px] text-ink-muted">
+                    <ListChecks className="size-4" />
+                    <span className="font-mono font-semibold text-ink">{formatNumber(nextDay.items.length, "en")}</span> {t.app.exercises}
+                  </span>
+                </div>
               </div>
-              <p className="mt-3 text-[15px] text-ink-muted">
-                <span className="font-mono">{nextDay.items.length}</span> {t.app.exercises}
-              </p>
-              <Link href={`${base}/train?day=${nextDay.order}`} className={buttonClass("primary", "md", "mt-auto w-full")}>
-                <Play className="size-5" />
+              <Link href={`${base}/train?day=${nextDay.order}`} className={buttonClass("primary", "lg", "w-full md:w-auto md:min-w-56")}>
+                <Play className="size-5 fill-current" />
                 {t.app.startWorkout}
               </Link>
             </div>
           ) : (
-            <div className="grid flex-1 place-items-center py-8 text-center">
-              <div>
-                <Dumbbell className="mx-auto size-8 text-ink-muted" />
-                <p className="mt-3 text-[15px] text-ink-muted">{t.app.noProgram}</p>
-              </div>
+            <div className="mt-5 flex items-center gap-3 rounded-md border border-dashed border-line-strong/60 p-5">
+              <Dumbbell className="size-6 shrink-0 text-ink-muted" />
+              <p className="text-[16px] text-ink-muted">{t.app.noProgram}</p>
             </div>
           )}
         </section>
+      )}
+
+      <div className={on("tiles") && tiles.length > 0 ? "grid gap-4 lg:grid-cols-[1.15fr_1fr]" : "grid gap-4"}>
+        {/* Subscription */}
+        <section className="card p-5 md:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-md bg-surface text-ink-muted">
+                <BadgeCheck className="size-5" />
+              </span>
+              <div>
+                <p className="text-[14px] text-ink-muted">{t.app.subscription}</p>
+                <p className="text-[19px] leading-tight font-bold">{sub ? (locale === "ar" ? sub.plan.nameAr : sub.plan.nameEn) : "—"}</p>
+              </div>
+            </div>
+            {sub && <StatusPill tone={statusTone}>{me?.expired ? t.status.EXPIRED : t.status[sub.status]}</StatusPill>}
+          </div>
+
+          <div className="mt-6 flex flex-col items-center gap-6 sm:flex-row">
+            <ProgressRing value={prog.total ? 1 - prog.ratio : 0} size={128} stroke={9}>
+              <div>
+                <p className="metric text-[38px] leading-none font-semibold">{formatNumber(prog.left, "en")}</p>
+                <p className="mt-1.5 text-[13px] text-ink-muted">{t.app.daysLeftShort}</p>
+              </div>
+            </ProgressRing>
+            <div className="grid w-full flex-1 gap-4">
+              <dl className="grid gap-2">
+                <DateRow icon={CalendarDays} label={t.app.started} value={sub?.startDate ? formatDate(sub.startDate, locale) : "—"} />
+                <DateRow icon={Clock3} label={t.app.ends} value={sub?.endDate ? formatDate(sub.endDate, locale) : "—"} />
+              </dl>
+              <div>
+                <div className="h-2 overflow-hidden rounded-full bg-line">
+                  <div className="h-full rounded-full bg-volt transition-all duration-300" style={{ width: `${prog.ratio * 100}%` }} />
+                </div>
+                <p className="mt-2 text-[13px] text-ink-muted">
+                  {t.app.elapsedOf.replace("{a}", formatNumber(prog.elapsed, "en")).replace("{b}", formatNumber(prog.total, "en"))}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Quick tiles */}
+        {on("tiles") && tiles.length > 0 && (
+          <section aria-label={t.app.quickTitle} className={cn("grid gap-3", tiles.length === 1 ? "grid-cols-1" : "grid-cols-2", tiles.length === 3 && "[&>*:last-child]:col-span-2")}>
+            {tiles}
+          </section>
         )}
       </div>
 
-      {/* Quick tiles */}
-      {on("tiles") && tiles.length > 0 && (
-        <section className={cn("grid grid-cols-2 border-y border-line", tiles.length >= 4 ? "sm:grid-cols-4" : tiles.length === 3 ? "sm:grid-cols-3" : "")}>{tiles}</section>
-      )}
-
       {/* Calendar */}
       {on("calendar") && (
-      <section className="card p-5">
-        <SectionTitle
-          title={t.app.trainingCalendar}
-          ruled
-          action={
-            <span className="flex items-center gap-2 font-mono text-[12px] text-ink-muted">
-              <span className="size-2 bg-ink" />
-              {formatNumber(done.size, "en")}
+        <section className="card p-5 md:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-md bg-surface text-ink-muted">
+                <CalendarCheck className="size-5" />
+              </span>
+              <div>
+                <h2 className="text-[20px] leading-tight font-bold">{t.app.trainingCalendar}</h2>
+                <p className="mt-0.5 text-[14px] text-ink-muted">{monthLabel(y, m - 1, locale)}</p>
+              </div>
+            </div>
+            <p className="flex items-baseline gap-1.5 rounded-sm bg-surface px-3 py-2 text-[14px] text-ink-muted">
+              <span className="metric text-[20px] font-semibold text-ink">{formatNumber(done.size, "en")}</span>
+              {t.app.monthWorkouts}
+            </p>
+          </div>
+          <MonthCalendar year={y} month={m - 1} today={today} done={done} weekDays={t.app.weekDays} locale={locale} hideLabel />
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px] text-ink-muted">
+            <span className="flex items-center gap-2">
+              <span className="size-4 rounded-sm bg-volt" />
+              {t.app.legendDone}
             </span>
-          }
-        />
-        <MonthCalendar year={y} month={m - 1} today={today} done={done} weekDays={t.app.weekDays} locale={locale} />
-      </section>
+            <span className="flex items-center gap-2">
+              <span className="size-4 rounded-sm border-2 border-ink" />
+              {t.app.legendToday}
+            </span>
+          </div>
+        </section>
       )}
+    </div>
+  );
+}
+
+function StatusPill({ tone, children }: { tone: "success" | "danger" | "muted"; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-1 text-[13px] font-semibold",
+        tone === "success" && "bg-success-soft text-success",
+        tone === "danger" && "bg-danger-soft text-danger",
+        tone === "muted" && "bg-surface text-ink-muted",
+      )}
+    >
+      <span className="size-1.5 rounded-full bg-current" />
+      {children}
+    </span>
+  );
+}
+
+function DateRow({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-sm bg-surface px-3 py-2.5 text-[15px]">
+      <dt className="flex items-center gap-2 text-ink-muted">
+        <Icon className="size-4" />
+        {label}
+      </dt>
+      <dd className="font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -215,20 +289,19 @@ function QuickTile({
   unit?: string;
 }) {
   return (
-    <Link
-      href={href}
-      className="group flex min-h-28 flex-col justify-between gap-3 border-line p-4 transition-colors duration-150 odd:border-e hover:bg-surface-raised sm:border-e sm:last:border-e-0 [&:nth-child(-n+2)]:border-b sm:[&:nth-child(-n+2)]:border-b-0"
-    >
-      <div className="flex items-center justify-between text-ink-muted">
-        <Icon className="size-5" />
-        <ArrowUpRight className="rtl-flip size-4 transition-colors duration-150 group-hover:text-ink" />
+    <Link href={href} className="card lift press group flex min-h-32 flex-col justify-between gap-4 p-4">
+      <div className="flex items-center justify-between">
+        <span className="grid size-10 place-items-center rounded-md bg-surface text-accent">
+          <Icon className="size-5" />
+        </span>
+        <ArrowUpRight className="rtl-flip size-4 text-ink-muted transition-colors duration-150 group-hover:text-ink" />
       </div>
       <div>
-        <p className="metric text-[28px] leading-none">
+        <p className="metric text-[30px] leading-none font-semibold">
           {value}
-          {unit && <span className="ms-1 text-[13px] text-ink-muted">{unit}</span>}
+          {unit && <span className="ms-1.5 text-[14px] font-normal text-ink-muted">{unit}</span>}
         </p>
-        <p className="mt-1.5 text-[13px] text-ink-muted">{label}</p>
+        <p className="mt-2 text-[14px] text-ink-muted">{label}</p>
       </div>
     </Link>
   );
@@ -236,21 +309,21 @@ function QuickTile({
 
 function HomeSkeleton() {
   return (
-    <div className="grid gap-6 pt-6 lg:pt-10">
-      <div className="flex items-center justify-between">
+    <div className="grid gap-6 pt-4 lg:gap-8 lg:pt-10">
+      <div className="flex items-center gap-4 border-b border-line pb-5">
+        <Skeleton className="size-14 rounded-full" />
         <Skeleton className="h-12 w-40" />
-        <Skeleton className="size-11" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-56" />
-        <Skeleton className="h-56" />
+      <Skeleton className="h-52" />
+      <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
+        <Skeleton className="h-64" />
+        <div className="grid grid-cols-2 gap-3">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-32" />
+          ))}
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-28" />
-        ))}
-      </div>
-      <Skeleton className="h-72" />
+      <Skeleton className="h-80" />
     </div>
   );
 }

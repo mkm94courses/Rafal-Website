@@ -6,7 +6,7 @@ const SHEET_MAX = 640; // below this width the panel becomes a bottom sheet (nat
 const CLOSE_MS = 140;
 
 /** Positions the panel under (or above) its trigger, or as a bottom sheet on phones. Writes to the DOM directly. */
-function place(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
+function place(el: HTMLElement, anchor: HTMLElement, minWidth: number, cap: number) {
   const r = anchor.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -23,7 +23,8 @@ function place(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
   const left = Math.min(Math.max(8, rtl ? r.right - width : r.left), vw - width - 8);
   const below = vh - r.bottom - 12;
   const above = r.top - 12;
-  const up = below < 280 && above > below;
+  // flip up when the panel would not fit below and there is more room above
+  const up = below < Math.min(cap, 420) && above > below;
   if (up) el.dataset.up = "";
   else delete el.dataset.up;
   Object.assign(s, {
@@ -33,7 +34,7 @@ function place(el: HTMLElement, anchor: HTMLElement, minWidth: number) {
     left: `${left}px`,
     width: `${width}px`,
     maxWidth: "none",
-    maxHeight: `${Math.min(360, (up ? above : below) - 6)}px`,
+    maxHeight: `${Math.min(cap, (up ? above : below) - 6)}px`,
   });
 }
 
@@ -50,6 +51,7 @@ export function Floating({
   children,
   className,
   minWidth = 0,
+  maxHeight = 360,
   label,
 }: {
   anchor: React.RefObject<HTMLElement | null>;
@@ -58,6 +60,8 @@ export function Floating({
   children: React.ReactNode;
   className?: string;
   minWidth?: number;
+  /** Tallest the panel may grow on desktop; it scrolls past this or past the room on screen. */
+  maxHeight?: number;
   label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -78,7 +82,7 @@ export function Floating({
     const a = anchor.current;
     if (!el || !a) return;
     if (open) {
-      place(el, a, minWidth);
+      place(el, a, minWidth, maxHeight);
       if (!el.matches(":popover-open")) el.showPopover();
       return;
     }
@@ -89,7 +93,7 @@ export function Floating({
       setClosing(false);
     }, CLOSE_MS);
     return () => clearTimeout(id);
-  }, [open, closing, anchor, minWidth]);
+  }, [open, closing, anchor, minWidth, maxHeight]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,7 +108,7 @@ export function Floating({
       onClose();
       anchor.current?.focus();
     };
-    const onMove = () => ref.current && anchor.current && place(ref.current, anchor.current, minWidth);
+    const onMove = () => ref.current && anchor.current && place(ref.current, anchor.current, minWidth, maxHeight);
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onMove);
@@ -115,7 +119,7 @@ export function Floating({
       window.removeEventListener("resize", onMove);
       window.removeEventListener("scroll", onMove, true);
     };
-  }, [open, onClose, anchor, minWidth]);
+  }, [open, onClose, anchor, minWidth, maxHeight]);
 
   return (
     <div
@@ -127,7 +131,7 @@ export function Floating({
       className={cn("floating m-0 overflow-hidden border border-line bg-surface-raised p-0 text-ink shadow-lift", className)}
     >
       {shown && (
-        <div className="flex max-h-[inherit] flex-col">
+        <div className="flex max-h-[inherit] flex-col overflow-y-auto overscroll-contain">
           <span aria-hidden className="sheet-handle mx-auto mt-2 mb-1 h-1 w-10 shrink-0 rounded-full bg-line-strong" />
           {children}
         </div>

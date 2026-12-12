@@ -6,6 +6,7 @@ import { getPoints, getTrainee, requireAppPage } from "@/lib/data/trainee";
 import { getSiteContent } from "@/lib/data/public";
 import { ChallengesView, type ChallengeStatus } from "@/components/app/challenges-view";
 import { Skeleton } from "@/components/ui/misc";
+import { SubscriptionGate } from "@/components/app/subscription-gate";
 
 export default function ChallengesPage() {
   return (
@@ -31,6 +32,7 @@ async function Challenges() {
   const { locale, t } = await getI18n();
   await requireAppPage("challenges", locale);
   const me = await getTrainee(locale);
+  if (me?.blocked) return <SubscriptionGate me={me} />;
   const [challenges, points, content, subs] = await Promise.all([
     isDbConfigured ? db.challenge.findMany({ where: { isActive: true }, orderBy: { createdAt: "desc" } }) : [],
     me ? getPoints(me.profile.id) : 0,

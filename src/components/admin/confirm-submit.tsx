@@ -51,7 +51,7 @@ export function ConfirmSubmit({
         )}
       >
         {pending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-        {!iconOnly && label}
+        {!iconOnly && <span>{label}</span>}
       </button>
 
       <dialog

@@ -28,7 +28,7 @@ export function ChallengeButton({ id, title, whatsapp, disabled }: { id: string;
         }}
       >
         {pending ? <Loader2 className="size-4 animate-spin" /> : <WhatsAppIcon className="size-4" />}
-        {t.app.completeChallenge}
+        <span>{t.app.completeChallenge}</span>
       </Button>
       {error && <p className="mt-1.5 text-center text-xs text-danger">{t.subscribe.errors.preview}</p>}
     </div>

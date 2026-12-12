@@ -24,7 +24,7 @@ export function RenewButton({ sent }: { sent?: boolean }) {
         }
       >
         {pending ? <Loader2 className="size-5 animate-spin" /> : done ? <Check className="size-5" /> : <RefreshCw className="size-5" />}
-        {done ? t.app.renewSent : t.app.renew}
+        <span>{done ? t.app.renewSent : t.app.renew}</span>
       </Button>
       {error && <p className="mt-2 text-center text-xs text-danger">{t.subscribe.errors.preview}</p>}
     </div>

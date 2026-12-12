@@ -9,6 +9,7 @@ import {
   CirclePause,
   FileSpreadsheet,
   Hourglass,
+  Power,
   Salad,
   TimerOff,
   Users,
@@ -25,6 +26,7 @@ import { EmptyState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { memberId } from "@/lib/member-id";
+import { avatarSrcs } from "@/lib/avatar";
 
 const DAY = 86_400_000;
 type SP = PageProps<"/[locale]/admin/subscribers">["searchParams"];
@@ -74,6 +76,7 @@ function filterMeta(t: Dict): { key: "" | SubscriberFilter; label: string; icon:
   return [
     { key: "", label: t.admin.filterAll, icon: Users },
     { key: "awaiting", label: t.admin.awaitingPrep, icon: Hourglass },
+    { key: "ready", label: t.status.READY, icon: Power },
     { key: "ACTIVE", label: t.status.ACTIVE, icon: CircleCheck },
     { key: "expiring", label: t.status.EXPIRING, icon: AlarmClock },
     { key: "PAUSED", label: t.status.PAUSED, icon: CirclePause },
@@ -100,13 +103,13 @@ async function StatusTiles({ searchParams }: { searchParams: SP }) {
   return (
     <nav
       aria-label={t.admin.colStatus}
-      className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6"
+      className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-7"
     >
       {filterMeta(t).map((f) => {
         const n = counts?.[f.key || "all"] ?? 0;
         const on = current === f.key;
-        // the coach's own queue gets a dot while it has anyone in it
-        const calling = f.key === "awaiting" && n > 0;
+        // the coach's own queues (prepare, activate) get a dot while they have anyone in them
+        const calling = (f.key === "awaiting" || f.key === "ready") && n > 0;
         return (
           <Link
             key={f.key}
@@ -187,10 +190,21 @@ function Prep({ ok, icon: Icon, label, t }: { ok: boolean; icon: LucideIcon; lab
   );
 }
 
-function Avatar({ name, className }: { name: string; className?: string }) {
+/** The trainee's own photo when they uploaded one, otherwise the first letter of their name. */
+function Avatar({ name, src, className }: { name: string; src?: string; className?: string }) {
   return (
-    <span className={cn("grid shrink-0 place-items-center rounded-full border border-line-strong bg-surface-sunken font-semibold text-ink", className)}>
-      {name.charAt(0)}
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center overflow-hidden rounded-full border border-line-strong bg-surface-sunken font-semibold text-ink",
+        className,
+      )}
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+      ) : (
+        name.charAt(0)
+      )}
     </span>
   );
 }
@@ -202,6 +216,7 @@ async function List({ searchParams }: { searchParams: SP }) {
   const base = `/${locale}/admin/subscribers`;
 
   if (!rows.length) return <EmptyState icon={Users} title={t.admin.noSubscribers} sub={t.admin.noSubscribersSub} />;
+  const photos = await avatarSrcs(rows.map((r) => r.avatarUrl));
 
   const planName = (s: SubRow) => (s ? (locale === "ar" ? s.plan.nameAr : s.plan.nameEn) : "—");
   const filter = filterMeta(t).find((f) => f.key === (one(sp.status) ?? ""));
@@ -229,14 +244,14 @@ async function List({ searchParams }: { searchParams: SP }) {
                 className="block rounded-md border border-line bg-surface-raised p-4 transition-transform active:scale-[0.99]"
               >
                 <div className="flex items-center gap-3">
-                  <Avatar name={p.fullName} className="size-11 text-[17px]" />
+                  <Avatar name={p.fullName} src={p.avatarUrl ? photos[p.avatarUrl] : undefined} className="size-11 text-[17px]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{p.fullName}</p>
                     <p className="truncate text-[13px] text-ink-muted">
                       <span className="font-mono" dir="ltr">{memberId(p.memberCode)}</span> · {planName(s)}
                     </p>
                   </div>
-                  <StatusPill sub={s} t={t} />
+                  <StatusPill sub={s} t={t} ready={!!p.courseId && !!p.dietPlanId} />
                 </div>
                 <div className="mt-3.5 flex items-end gap-3 border-t border-line pt-3">
                   <div className="min-w-0 flex-1">
@@ -273,7 +288,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                 <tr key={p.id} className="group border-t border-line/70 transition-colors first:border-t-0 hover:bg-surface-sunken/60">
                   <td className="px-5 py-3.5">
                     <Link href={`${base}/${p.id}`} className="flex items-center gap-3">
-                      <Avatar name={p.fullName} className="size-10 text-[16px]" />
+                      <Avatar name={p.fullName} src={p.avatarUrl ? photos[p.avatarUrl] : undefined} className="size-10 text-[16px]" />
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">{p.fullName}</span>
                         <span className="block font-mono text-[12px] text-ink-muted">
@@ -290,7 +305,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                     {s && <span className="block font-mono text-[12px] text-ink-muted">{s.plan.durationDays} {t.common.days}</span>}
                   </td>
                   <td className="px-4 py-3.5">
-                    <StatusPill sub={s} t={t} />
+                    <StatusPill sub={s} t={t} ready={!!p.courseId && !!p.dietPlanId} />
                   </td>
                   <td className="px-4 py-3.5">
                     <Remaining s={s} t={t} locale={locale} />
