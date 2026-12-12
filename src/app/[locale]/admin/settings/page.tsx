@@ -26,7 +26,6 @@ import {
   MoveHorizontal,
   PenLine,
   Phone,
-  Play,
   ScanEye,
   ShieldAlert,
   Smartphone,
@@ -97,7 +96,6 @@ const APP_ICONS: Record<AppPart, LucideIcon> = {
   diet: Utensils,
   progress: ChartSpline,
   challenges: Target,
-  today: Play,
   tiles: LayoutGrid,
   calendar: CalendarDays,
 };

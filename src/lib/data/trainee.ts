@@ -63,12 +63,46 @@ export async function getDietFor(dietId: string | null) {
 }
 
 /** Distinct workout dates (YYYY-MM-DD, Baghdad) for a month. */
-export async function getWorkoutDates(profileId: string, monthStart: Date, monthEnd: Date) {
+/**
+ * Days with logged workouts in a month: YYYY-MM-DD (Baghdad) → the course day numbers trained that
+ * date (day 1, day 2 …), sorted. Usually one; two when the trainee did two days on the same date.
+ */
+export async function getWorkoutDates(profileId: string, monthStart: Date, monthEnd: Date): Promise<Map<string, number[]>> {
   const logs = await db.workoutLog.findMany({
     where: { profileId, loggedAt: { gte: monthStart, lt: monthEnd } },
-    select: { loggedAt: true },
+    select: { loggedAt: true, courseExercise: { select: { day: { select: { order: true } } } } },
   });
-  return new Set(logs.map((l) => l.loggedAt.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" })));
+  const byDate = new Map<string, Set<number>>();
+  for (const l of logs) {
+    const key = l.loggedAt.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" });
+    const set = byDate.get(key) ?? new Set<number>();
+    set.add(l.courseExercise.day.order);
+    byDate.set(key, set);
+  }
+  return new Map([...byDate].map(([k, s]) => [k, [...s].sort((a, b) => a - b)]));
+}
+
+/** Start and end of today in Baghdad (UTC+3 all year), as UTC instants. */
+export function baghdadToday(now = new Date()) {
+  const [y, m, d] = now.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" }).split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 1, d) - 3 * 3_600_000);
+  return { start, end: new Date(start.getTime() + 86_400_000) };
+}
+
+export type SavedSet = { setIndex: number; reps: number; weightKg: number };
+
+/** What the trainee already logged today for these exercises (course exercise id → its sets). */
+export async function getTodaySets(profileId: string, itemIds: string[]): Promise<Record<string, SavedSet[]>> {
+  if (!itemIds.length) return {};
+  const { start, end } = baghdadToday();
+  const logs = await db.workoutLog.findMany({
+    where: { profileId, courseExerciseId: { in: itemIds }, loggedAt: { gte: start, lt: end } },
+    select: { courseExerciseId: true, setIndex: true, reps: true, weightKg: true },
+    orderBy: { loggedAt: "asc" }, // the latest entry for a set wins
+  });
+  const out: Record<string, Map<number, SavedSet>> = {};
+  for (const l of logs) (out[l.courseExerciseId] ??= new Map()).set(l.setIndex, { setIndex: l.setIndex, reps: l.reps, weightKg: l.weightKg });
+  return Object.fromEntries(Object.entries(out).map(([k, m]) => [k, [...m.values()]]));
 }
 
 export async function getPoints(profileId: string) {

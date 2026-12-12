@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Apple, ArrowUpRight, BadgeCheck, CalendarCheck, CalendarDays, CircleAlert, Clock3, Dumbbell, Flame, Hourglass, ListChecks, Play, Trophy, Weight } from "lucide-react";
+import { Apple, ArrowUpRight, BadgeCheck, CalendarCheck, CalendarDays, CircleAlert, Clock3, Flame, Hourglass, Trophy, Weight } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { dayName, formatDate, formatNumber, localName } from "@/i18n/config";
+import { formatDate, formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { getCourseFor, getPoints, getTrainee, getWorkoutDates, subscriptionProgress } from "@/lib/data/trainee";
 import { MonthCalendar, monthLabel } from "@/components/app/calendar";
 import { RenewButton } from "@/components/app/renew-button";
 import { ProgressRing, Skeleton } from "@/components/ui/misc";
-import { buttonClass } from "@/components/ui/button";
-import { muscleOf } from "@/lib/muscles";
 import { cn } from "@/lib/cn";
 import { getSiteContent } from "@/lib/data/public";
 import { isShown, type AppPart } from "@/lib/site-config";
@@ -44,18 +42,15 @@ async function Home() {
         db.weightEntry.findFirst({ where: { profileId: profile.id }, orderBy: { date: "desc" } }),
         db.renewalRequest.findFirst({ where: { profileId: profile.id, status: "OPEN" } }),
       ])
-    : [null, new Set<string>(), 0, null, null];
+    : [null, new Map<string, number[]>(), 0, null, null];
 
   const prog = subscriptionProgress(sub?.startDate, sub?.endDate);
-  const nextDayIndex = course?.days.length ? done.size % course.days.length : 0;
-  const nextDay = course?.days[nextDayIndex];
   const photo = await avatarSrc(profile?.avatarUrl);
   const firstName = profile ? localName(profile.fullName, profile.fullNameEn, locale).split(" ")[0] : t.app.trainee;
   const base = `/${locale}/app`;
   // Settings → Show & hide: home widgets and whole sections the admin switched off
   const content = await getSiteContent();
   const on = (p: AppPart) => isShown(content, `app.${p}`);
-  const showToday = on("today") && on("train");
   const tiles = [
     on("progress") && <QuickTile key="w" href={`${base}/progress`} icon={Weight} label={t.app.quick.weight} value={lastWeight ? formatNumber(lastWeight.weightKg, "en") : "—"} unit={lastWeight ? t.common.kg : undefined} />,
     on("diet") && <QuickTile key="d" href={`${base}/diet`} icon={Apple} label={t.app.quick.diet} value={profile?.dietPlanId ? "✓" : "—"} />,
@@ -70,7 +65,6 @@ async function Home() {
   const pendingSub = missingCourse && missingDiet ? t.app.pendingSub : missingCourse ? t.app.pendingSubCourse : t.app.pendingSubDiet;
   const todayLabel = formatDate(new Date(), locale, { weekday: "long", day: "numeric", month: "long", year: undefined });
   const statusTone = me?.expired ? "danger" : sub?.status === "ACTIVE" ? "success" : "muted";
-  const muscles = nextDay ? [...new Set(nextDay.items.map((i) => muscleOf(i.exercise.muscle)))].slice(0, 4) : [];
 
   return (
     <div className="grid gap-6 pt-4 lg:gap-8 lg:pt-10">
@@ -123,45 +117,6 @@ async function Home() {
             <RenewButton sent={!!renewalOpen} />
           </div>
         </div>
-      )}
-
-      {/* Today's workout — the hero and the one Volt action on this screen */}
-      {showToday && (
-        <section className="card overflow-hidden bg-linear-to-br rtl:bg-linear-to-bl from-volt-soft to-surface-raised to-70% p-5 md:p-7">
-          <div className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-md bg-volt text-on-volt">
-              <Dumbbell className="size-5" />
-            </span>
-            <p className="text-[15px] font-semibold text-ink-muted">{t.app.todayWorkout}</p>
-          </div>
-          {nextDay ? (
-            <div className="mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-              <div className="min-w-0">
-                <h2 className="text-[32px] leading-tight font-bold md:text-[40px]">{dayName(nextDay.order, locale)}</h2>
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {muscles.map((mu) => (
-                    <span key={mu} className="rounded-sm border border-line-strong/70 bg-surface/40 px-3 py-1.5 text-[14px] font-medium">
-                      {t.muscles[mu]}
-                    </span>
-                  ))}
-                  <span className="flex items-center gap-1.5 px-1 text-[15px] text-ink-muted">
-                    <ListChecks className="size-4" />
-                    <span className="font-mono font-semibold text-ink">{formatNumber(nextDay.items.length, "en")}</span> {t.app.exercises}
-                  </span>
-                </div>
-              </div>
-              <Link href={`${base}/train?day=${nextDay.order}`} className={buttonClass("primary", "lg", "w-full md:w-auto md:min-w-56")}>
-                <Play className="size-5 fill-current" />
-                {t.app.startWorkout}
-              </Link>
-            </div>
-          ) : (
-            <div className="mt-5 flex items-center gap-3 rounded-md border border-dashed border-line-strong/60 p-5">
-              <Dumbbell className="size-6 shrink-0 text-ink-muted" />
-              <p className="text-[16px] text-ink-muted">{t.app.noProgram}</p>
-            </div>
-          )}
-        </section>
       )}
 
       <div className={on("tiles") && tiles.length > 0 ? "grid gap-4 lg:grid-cols-[1.15fr_1fr]" : "grid gap-4"}>
@@ -314,7 +269,6 @@ function HomeSkeleton() {
         <Skeleton className="size-14 rounded-full" />
         <Skeleton className="h-12 w-40" />
       </div>
-      <Skeleton className="h-52" />
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
         <Skeleton className="h-64" />
         <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import type { Locale } from "@/i18n/config";
+import { dayName, type Locale } from "@/i18n/config";
 
 export function monthLabel(year: number, month: number, locale: Locale) {
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-IQ-u-nu-latn" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(
@@ -7,7 +7,27 @@ export function monthLabel(year: number, month: number, locale: Locale) {
   );
 }
 
-/** Month calendar. `done` holds YYYY-MM-DD strings with logged workouts. */
+/** Short "which training day" label under a date: يوم 1 / Day 1 (D1 on narrow English screens). */
+function DayTag({ days, locale }: { days: number[]; locale: Locale }) {
+  const n = days.join("+");
+  return (
+    <span className="rounded-[3px] bg-on-volt/12 px-1 font-sans text-[10px] leading-[1.5] font-bold whitespace-nowrap sm:text-[11px]">
+      {locale === "ar" ? (
+        `يوم ${n}`
+      ) : (
+        <>
+          <span className="sm:hidden">D{n}</span>
+          <span className="hidden sm:inline">Day {n}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Month calendar. `done`: YYYY-MM-DD dates with logged workouts — a Set, or a Map to the course day
+ * numbers trained that date, which then show under the date (day 1, day 2 …).
+ */
 export function MonthCalendar({
   year,
   month,
@@ -21,7 +41,7 @@ export function MonthCalendar({
   year: number;
   month: number; // 0-11
   today: string;
-  done: Set<string>;
+  done: ReadonlySet<string> | ReadonlyMap<string, number[]>;
   trainingWeekdays?: Set<number>;
   weekDays: string[];
   locale: Locale;
@@ -47,14 +67,16 @@ export function MonthCalendar({
           if (!d) return <span key={`e${i}`} />;
           const k = key(d);
           const isDone = done.has(k);
+          const trained: number[] = done instanceof Map ? ((done as ReadonlyMap<string, number[]>).get(k) ?? []) : [];
           const isToday = k === today;
           const isPast = k < today;
           const planned = trainingWeekdays?.has((offset + d - 1) % 7);
           return (
             <span
               key={k}
+              title={trained.length ? trained.map((n) => dayName(n, locale)).join(" + ") : undefined}
               className={cn(
-                "grid h-11 place-items-center rounded-sm font-mono text-[15px] tabular-nums sm:h-12",
+                "flex h-12 flex-col items-center justify-center gap-0.5 rounded-sm font-mono text-[15px] tabular-nums sm:h-14",
                 isDone && "bg-volt font-semibold text-on-volt",
                 isDone && isToday && "ring-2 ring-ink ring-offset-2 ring-offset-surface-raised",
                 !isDone && isToday && "border-2 border-ink font-bold text-ink",
@@ -63,7 +85,8 @@ export function MonthCalendar({
                 !isDone && !isToday && !planned && (isPast ? "text-ink-muted/60" : "bg-surface text-ink"),
               )}
             >
-              {d}
+              <span className="leading-none">{d}</span>
+              {isDone && trained.length > 0 && <DayTag days={trained} locale={locale} />}
             </span>
           );
         })}

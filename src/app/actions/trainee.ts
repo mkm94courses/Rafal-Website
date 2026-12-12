@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertTrainee, isPreview } from "@/lib/auth";
 import { toNumberString } from "@/lib/digits";
+import { baghdadToday } from "@/lib/data/trainee";
 import { STORAGE_BUCKET } from "@/lib/env";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/security";
@@ -22,17 +23,41 @@ async function activeTrainee() {
   return { profile, sub, expired, readOnly };
 }
 
-export async function logSet(input: { courseExerciseId: string; setIndex: number; reps: number; weightKg: number }): Promise<R> {
+/**
+ * Saves one set of today's workout as the trainee types (no button). A set has one record per day:
+ * typing again edits it, and clearing the reps removes it.
+ */
+export async function saveSet(input: { courseExerciseId: string; setIndex: number; reps: number | null; weightKg: number }): Promise<R> {
   if (isPreview) return { ok: false, error: "preview" };
   const d = z
-    .object({ courseExerciseId: z.string(), setIndex: z.number().int().min(0).max(20), reps: z.number().int().min(0).max(200), weightKg: z.number().min(0).max(500) })
+    .object({
+      courseExerciseId: z.string(),
+      setIndex: z.number().int().min(0).max(20),
+      reps: z.number().int().min(0).max(200).nullable(),
+      weightKg: z.number().min(0).max(500),
+    })
     .safeParse(input);
   if (!d.success) return { ok: false, error: "invalid" };
   const { profile, readOnly } = await activeTrainee();
   if (readOnly) return { ok: false, error: "readonly" };
   const item = await db.courseExercise.findUnique({ where: { id: d.data.courseExerciseId }, select: { day: { select: { courseId: true } } } });
   if (!item || item.day.courseId !== profile.courseId) return { ok: false, error: "invalid" };
-  await db.workoutLog.create({ data: { ...d.data, profileId: profile.id } });
+
+  const { start, end } = baghdadToday();
+  const where = { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, loggedAt: { gte: start, lt: end } };
+  const { reps, weightKg } = d.data;
+  await db.$transaction(async (tx) => {
+    const today = await tx.workoutLog.findMany({ where, select: { id: true }, orderBy: { loggedAt: "desc" } });
+    if (reps === null) {
+      if (today.length) await tx.workoutLog.deleteMany({ where: { id: { in: today.map((x) => x.id) } } });
+      return;
+    }
+    const [keep, ...extra] = today;
+    if (keep) await tx.workoutLog.update({ where: { id: keep.id }, data: { reps, weightKg } });
+    else await tx.workoutLog.create({ data: { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, reps, weightKg } });
+    // older duplicates of the same set from before (one tap = one row) are folded into one
+    if (extra.length) await tx.workoutLog.deleteMany({ where: { id: { in: extra.map((x) => x.id) } } });
+  });
   return { ok: true };
 }
 

@@ -13,7 +13,7 @@ export const OFF = "off";
 /** Public landing page sections / pieces the admin can show or hide. */
 export const LANDING_PARTS = ["pillars", "marquee", "coach", "stats", "services", "gallery", "results", "plans", "steps", "offers", "contact", "floatingCta"] as const;
 /** Trainee dashboard sections (nav pages) and home-screen widgets. */
-export const APP_PARTS = ["train", "diet", "progress", "challenges", "today", "tiles", "calendar"] as const;
+export const APP_PARTS = ["train", "diet", "progress", "challenges", "tiles", "calendar"] as const;
 /** Visual effects that can be switched off. */
 export const EFFECTS = ["loader", "hero", "reveal", "parallax", "marquee", "countup", "smooth", "hover"] as const;
 

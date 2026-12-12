@@ -10,6 +10,14 @@ export function fmt(s: string, vars: Record<string, string | number>) {
   return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 }
 
+/** Counted noun in the page language: Arabic has one / two / few (3-10) / other forms ("{n}" is the number). */
+export type PluralForms = { one: string; two: string; few: string; other: string };
+export function plural(n: number, forms: PluralForms, locale: Locale) {
+  const cat = new Intl.PluralRules(locale === "ar" ? "ar" : "en").select(n);
+  const s = cat === "one" || cat === "two" || cat === "few" ? forms[cat] : forms.other;
+  return fmt(s, { n });
+}
+
 const AR_ORDINALS = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"];
 
 /** History month name: "الشهر الأول" … / "Month 1" … */
