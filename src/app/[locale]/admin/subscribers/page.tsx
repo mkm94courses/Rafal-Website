@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatDate, formatNumber, type Locale } from "@/i18n/config";
+import { fmt, formatDate, formatNumber, localName, type Locale } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries/ar";
 import { staffGate } from "@/lib/data/admin";
 import { listSubscribers, planOptions, subscriberCounts, type SubscriberFilter } from "@/lib/data/subscribers";
@@ -244,9 +244,9 @@ async function List({ searchParams }: { searchParams: SP }) {
                 className="block rounded-md border border-line bg-surface-raised p-4 transition-transform active:scale-[0.99]"
               >
                 <div className="flex items-center gap-3">
-                  <Avatar name={p.fullName} src={p.avatarUrl ? photos[p.avatarUrl] : undefined} className="size-11 text-[17px]" />
+                  <Avatar name={localName(p.fullName, p.fullNameEn, locale)} src={p.avatarUrl ? photos[p.avatarUrl] : undefined} className="size-11 text-[17px]" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{p.fullName}</p>
+                    <p className="truncate font-semibold">{localName(p.fullName, p.fullNameEn, locale)}</p>
                     <p className="truncate text-[13px] text-ink-muted">
                       <span className="font-mono" dir="ltr">{memberId(p.memberCode)}</span> · {planName(s)}
                     </p>
@@ -288,9 +288,9 @@ async function List({ searchParams }: { searchParams: SP }) {
                 <tr key={p.id} className="group border-t border-line/70 transition-colors first:border-t-0 hover:bg-surface-sunken/60">
                   <td className="px-5 py-3.5">
                     <Link href={`${base}/${p.id}`} className="flex items-center gap-3">
-                      <Avatar name={p.fullName} src={p.avatarUrl ? photos[p.avatarUrl] : undefined} className="size-10 text-[16px]" />
+                      <Avatar name={localName(p.fullName, p.fullNameEn, locale)} src={p.avatarUrl ? photos[p.avatarUrl] : undefined} className="size-10 text-[16px]" />
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold">{p.fullName}</span>
+                        <span className="block truncate font-semibold">{localName(p.fullName, p.fullNameEn, locale)}</span>
                         <span className="block font-mono text-[12px] text-ink-muted">
                           <span dir="ltr">
                             {memberId(p.memberCode)}
@@ -319,7 +319,7 @@ async function List({ searchParams }: { searchParams: SP }) {
                   <td className="px-2 py-3.5 text-end">
                     <Link
                       href={`${base}/${p.id}`}
-                      aria-label={p.fullName}
+                      aria-label={localName(p.fullName, p.fullNameEn, locale)}
                       className="inline-grid size-11 place-items-center rounded-sm text-ink-muted transition-colors group-hover:bg-surface-sunken group-hover:text-ink"
                     >
                       <ChevronLeft className={cn("size-4", locale === "en" && "rotate-180")} />

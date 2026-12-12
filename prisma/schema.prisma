@@ -163,6 +163,7 @@ model Profile {
   attachments     Attachment[]
   weights         WeightEntry[]
   workoutLogs     WorkoutLog[]
+  workoutFinishes WorkoutFinish[]
   submissions     ChallengeSubmission[]
   renewalRequests RenewalRequest[]
   months          TrainingMonth[]
@@ -177,7 +178,19 @@ model Profile {
   supervisor   Profile?  @relation("Supervision", fields: [supervisorId], references: [id], onDelete: SetNull)
   trainees     Profile[] @relation("Supervision")
 
-  @@index([role])
+  /// Courses / diet plans copied for this trainee alone
+  ownCourses Course[]   @relation("OwnCourses")
+  ownDiets   DietPlan[] @relation("OwnDiets")
+
+  // Subscriber lists: trainees by newest / by name
+  @@index([role, createdAt(sort: Desc)])
+  @@index([role, fullName])
+  // Foreign keys (assigned program, supervisor): fast "who uses this course/diet" and SET NULL on delete
+  @@index([courseId])
+  @@index([dietPlanId])
+  @@index([supervisorId])
+  // Upload ownership check at sign-up
+  @@index([avatarUrl])
 }
 
 // ───────────── Plans & subscriptions ─────────────
@@ -203,6 +216,8 @@ model Plan {
   subscriptions   Subscription[]
   renewalRequests RenewalRequest[]
   months          TrainingMonth[]
+
+  @@index([isActive, sortOrder])
 }
 
 model Subscription {
@@ -210,7 +225,8 @@ model Subscription {
   profileId String             @db.Uuid
   profile   Profile            @relation(fields: [profileId], references: [id], onDelete: Cascade)
   planId    String
-  plan      Plan               @relation(fields: [planId], references: [id])
+  /// A plan with subscriptions on file can't be deleted (retire it with isActive instead)
+  plan      Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
   status    SubscriptionStatus @default(PENDING)
   startDate DateTime?
   endDate   DateTime?
@@ -218,8 +234,12 @@ model Subscription {
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
 
-  @@index([status])
-  @@index([profileId])
+  // A trainee's latest subscription (findFirst … orderBy createdAt desc, take 1)
+  @@index([profileId, createdAt(sort: Desc)])
+  // Dashboard counters: ACTIVE and endDate in a range, expired, pending
+  @@index([status, endDate])
+  @@index([status, createdAt])
+  @@index([planId])
 }
 
 model RenewalRequest {
@@ -227,9 +247,13 @@ model RenewalRequest {
   profileId String        @db.Uuid
   profile   Profile       @relation(fields: [profileId], references: [id], onDelete: Cascade)
   planId    String
-  plan      Plan          @relation(fields: [planId], references: [id])
+  plan      Plan          @relation(fields: [planId], references: [id], onDelete: Restrict)
   status    RequestStatus @default(OPEN)
   createdAt DateTime      @default(now())
+
+  @@index([profileId, status])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([planId])
 }
 
 /// One month of a trainee's history (الشهر الأول، الثاني …): its dates, plan, the course and diet
@@ -259,6 +283,10 @@ model TrainingMonth {
   updatedAt  DateTime  @updatedAt
 
   @@unique([profileId, number])
+  // Foreign keys: SET NULL on delete without scanning the whole table
+  @@index([planId])
+  @@index([courseId])
+  @@index([dietPlanId])
 }
 
 /// Subscription questionnaire (أسئلة استمارة الاشتراك)
@@ -324,6 +352,9 @@ model Attachment {
   createdAt DateTime       @default(now())
 
   @@index([profileId, kind])
+  @@index([profileId, createdAt])
+  // Upload ownership check at sign-up (path in […])
+  @@index([path])
 }
 
 // ───────────── Training ─────────────
@@ -353,19 +384,26 @@ model Course {
   nameEn       String?
   description  String?
   isTemplate   Boolean  @default(true)
-  /// When copied for one trainee
+  /// When copied for one trainee (deleted with the trainee)
   forProfileId String?  @db.Uuid
-  /// The course this one was copied from (kept as plain id: the original may be deleted later)
+  forProfile   Profile? @relation("OwnCourses", fields: [forProfileId], references: [id], onDelete: Cascade)
+  /// The course this one was copied from; cleared if the original is deleted later
   sourceId     String?
+  source       Course?  @relation("CourseCopies", fields: [sourceId], references: [id], onDelete: SetNull)
+  copies       Course[] @relation("CourseCopies")
   createdBy    String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   days     CourseDay[]
-  assigned Profile[]   @relation("AssignedCourse")
+  assigned Profile[]       @relation("AssignedCourse")
   months   TrainingMonth[]
 
   @@index([sourceId])
+  @@index([forProfileId])
+  // Template pickers (isTemplate, ordered by name) and the list (newest edit first)
+  @@index([isTemplate, name])
+  @@index([updatedAt(sort: Desc)])
 }
 
 model CourseDay {
@@ -380,6 +418,7 @@ model CourseDay {
   /// Set columns shown in each stage's table: [warm up, workout, cardio]
   setCounts Int[]            @default([4, 4, 4])
   items     CourseExercise[]
+  finishes  WorkoutFinish[]
 
   @@index([courseId, order])
 }
@@ -389,7 +428,8 @@ model CourseExercise {
   dayId      String
   day        CourseDay      @relation(fields: [dayId], references: [id], onDelete: Cascade)
   exerciseId String
-  exercise   Exercise       @relation(fields: [exerciseId], references: [id])
+  /// An exercise used in a course can't be deleted
+  exercise   Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
   order      Int
   section    WorkoutSection @default(WORKOUT)
   /// What the coach typed in each set cell (SET 1, SET 2 …), e.g. "12" or "12 × 20kg"
@@ -400,6 +440,11 @@ model CourseExercise {
   notes      String?
 
   logs WorkoutLog[]
+
+  // A day's exercises in order (and CASCADE when a day is deleted)
+  @@index([dayId, order])
+  // "Is this exercise used?" (delete guard, usage counts)
+  @@index([exerciseId])
 }
 
 model WorkoutLog {
@@ -412,8 +457,32 @@ model WorkoutLog {
   reps             Int
   weightKg         Float
   loggedAt         DateTime       @default(now())
+  /// Set when the trainee pressed "finish this day's workout": the set is kept in the history, and the
+  /// training page starts that day empty again. Null = still part of the open (current) workout.
+  finishedAt       DateTime?
 
   @@index([profileId, loggedAt])
+  // One set's entries for a day (and CASCADE when a course exercise is deleted)
+  @@index([courseExerciseId, profileId, setIndex, loggedAt])
+  // Admin dashboard / analytics: who trained in the last 7 days
+  @@index([loggedAt, profileId])
+}
+
+/// The trainee pressed "finish this day's workout" (with or without sets typed): counts as a training
+/// day in the calendar, the month's workouts and the history.
+model WorkoutFinish {
+  id        String    @id @default(cuid())
+  profileId String    @db.Uuid
+  profile   Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  dayId     String
+  day       CourseDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  /// The training date, stamped like WorkoutLog.loggedAt: the real time today, noon Baghdad for an earlier day
+  at        DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([profileId, at])
+  @@index([at, profileId])
+  @@index([dayId])
 }
 
 // ───────────── Nutrition ─────────────
@@ -430,6 +499,8 @@ model FoodSource {
   createdAt DateTime @default(now())
 
   items DietMealItem[]
+
+  @@index([category, nameAr])
 }
 
 model DietPlan {
@@ -437,7 +508,9 @@ model DietPlan {
   name         String
   description  String?
   isTemplate   Boolean  @default(true)
+  /// When copied for one trainee (deleted with the trainee)
   forProfileId String?  @db.Uuid
+  forProfile   Profile? @relation("OwnDiets", fields: [forProfileId], references: [id], onDelete: Cascade)
   calories     Int?
   proteinG     Int?
   carbsG       Int? // يكتبها المدرب
@@ -447,8 +520,12 @@ model DietPlan {
   updatedAt    DateTime @updatedAt
 
   meals    DietMeal[]
-  assigned Profile[]  @relation("AssignedDiet")
+  assigned Profile[]       @relation("AssignedDiet")
   months   TrainingMonth[]
+
+  @@index([forProfileId])
+  @@index([isTemplate, name])
+  @@index([updatedAt(sort: Desc)])
 }
 
 model DietMeal {
@@ -461,6 +538,9 @@ model DietMeal {
   order      Int
   notes      String?
   items      DietMealItem[]
+
+  // A plan's meals by option then order (and CASCADE when a plan is deleted)
+  @@index([dietPlanId, option, order])
 }
 
 model DietMealItem {
@@ -468,9 +548,13 @@ model DietMealItem {
   mealId       String
   meal         DietMeal   @relation(fields: [mealId], references: [id], onDelete: Cascade)
   foodSourceId String
-  foodSource   FoodSource @relation(fields: [foodSourceId], references: [id])
+  /// A food used in a meal can't be deleted
+  foodSource   FoodSource @relation(fields: [foodSourceId], references: [id], onDelete: Restrict)
   grams        Float
   note         String?
+
+  @@index([mealId])
+  @@index([foodSourceId])
 }
 
 model WeightEntry {
@@ -497,6 +581,8 @@ model Challenge {
   createdAt DateTime  @default(now())
 
   submissions ChallengeSubmission[]
+
+  @@index([isActive, createdAt(sort: Desc)])
 }
 
 model ChallengeSubmission {
@@ -510,6 +596,11 @@ model ChallengeSubmission {
   reviewedAt  DateTime?
 
   @@unique([challengeId, profileId])
+  // A trainee's submissions / approved points
+  @@index([profileId, status])
+  // Admin review queue (pending oldest first, reviewed newest first)
+  @@index([status, createdAt])
+  @@index([status, reviewedAt(sort: Desc)])
 }
 
 // ───────────── Site content (Settings) ─────────────
@@ -535,6 +626,8 @@ model Testimonial {
   published Boolean  @default(true)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
+
+  @@index([published, sortOrder])
 }
 
 // ───────────── Security ─────────────

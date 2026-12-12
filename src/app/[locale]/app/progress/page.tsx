@@ -25,7 +25,7 @@ async function Progress() {
   if (me?.blocked) return <SubscriptionGate me={me} />;
   const [entries, intake] = me
     ? await Promise.all([
-        db.weightEntry.findMany({ where: { profileId: me.profile.id }, orderBy: { date: "asc" } }),
+        db.weightEntry.findMany({ where: { profileId: me.profile.id }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
         db.intake.findUnique({ where: { profileId: me.profile.id }, select: { targetWeightKg: true, weightKg: true } }),
       ])
     : [[], null];

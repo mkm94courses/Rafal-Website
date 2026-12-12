@@ -22,7 +22,7 @@ import {
   Power,
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatDate, formatNumber } from "@/i18n/config";
+import { fmt, formatDate, formatNumber, localName } from "@/i18n/config";
 import { getDashboard, staffGate } from "@/lib/data/admin";
 import { Badge, SectionHead, Skeleton, StatTile } from "@/components/ui/misc";
 import { createCourse } from "@/app/actions/admin";
@@ -69,7 +69,7 @@ async function Dashboard() {
       href: subs,
       items: (d?.recentRenewals ?? []).map((r) => ({
         id: r.id,
-        name: r.profile.fullName,
+        name: localName(r.profile.fullName, r.profile.fullNameEn, locale),
         photo: photoOf(r.profile.avatarUrl),
         meta: locale === "ar" ? r.plan.nameAr : r.plan.nameEn,
         href: `${subs}/${r.profileId}`,
@@ -86,7 +86,7 @@ async function Dashboard() {
       href: `${subs}?status=awaiting`,
       items: (d?.toPrepare ?? []).map((s) => ({
         id: s.id,
-        name: s.profile.fullName,
+        name: localName(s.profile.fullName, s.profile.fullNameEn, locale),
         photo: photoOf(s.profile.avatarUrl),
         meta: formatDate(s.createdAt, locale),
         href: `${subs}/${s.profileId}`,
@@ -103,7 +103,7 @@ async function Dashboard() {
       href: `${subs}?status=ready`,
       items: (d?.toActivate ?? []).map((s) => ({
         id: s.id,
-        name: s.profile.fullName,
+        name: localName(s.profile.fullName, s.profile.fullNameEn, locale),
         photo: photoOf(s.profile.avatarUrl),
         meta: locale === "ar" ? s.plan.nameAr : s.plan.nameEn,
         href: `${subs}/${s.profileId}`,
@@ -120,7 +120,7 @@ async function Dashboard() {
       href: `${subs}?status=EXPIRED`,
       items: (d?.expired ?? []).map((s) => ({
         id: s.id,
-        name: s.profile.fullName,
+        name: localName(s.profile.fullName, s.profile.fullNameEn, locale),
         photo: photoOf(s.profile.avatarUrl),
         meta: s.endDate ? formatDate(s.endDate, locale) : undefined,
         href: `${subs}/${s.profileId}`,
@@ -137,7 +137,7 @@ async function Dashboard() {
       href: `${subs}?status=ACTIVE`,
       items: (d?.inactive ?? []).map((s) => ({
         id: s.profileId,
-        name: s.profile.fullName,
+        name: localName(s.profile.fullName, s.profile.fullNameEn, locale),
         photo: photoOf(s.profile.avatarUrl),
         href: `${subs}/${s.profileId}`,
       })),

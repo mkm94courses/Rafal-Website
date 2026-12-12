@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ChartSpline, CircleUserRound, Dumbbell, House, Target, Utensils } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { Sidebar } from "@/components/ui/sidebar";
+import { LogoutButton } from "@/components/app/account-forms";
 import { cn } from "@/lib/cn";
 
 const items = [
@@ -47,6 +48,7 @@ function TraineeNavView({ pathname, hidden }: { pathname: string | null; hidden:
           icon: it.icon,
           active: isActive(it.href),
         }))}
+        footer={<LogoutButton buttonClassName="collapsed:px-0" />}
       />
 
       {/* Mobile tab bar — app style */}

@@ -21,6 +21,23 @@ export const SESSION_COOKIE_OPTIONS = {
   path: "/",
 };
 
+/**
+ * "Remember me" (login form). "0" = the trainee unticked it: the login cookies are then browser-session
+ * cookies (no expiry date), so closing the browser signs them out. Missing or "1" = stay signed in.
+ */
+export const KEEP_COOKIE = "keep";
+
+type CookieOpts = { maxAge?: number; expires?: Date | string | number } & Record<string, unknown>;
+/** Login cookie options for this visitor: without "remember me" the expiry is dropped (deletions, maxAge 0, are kept). */
+export function sessionCookie<T extends CookieOpts | undefined>(options: T, keep: boolean): T {
+  if (keep || !options) return options;
+  if (options.maxAge === 0) return options;
+  const { maxAge: _m, expires: _e, ...rest } = options;
+  void _m;
+  void _e;
+  return rest as T;
+}
+
 export const STORAGE_BUCKET = "rafal-uploads";
 /** Public photos for the site (hero, coach, gallery), uploaded from the live editor. */
 export const MEDIA_BUCKET = "site-media";

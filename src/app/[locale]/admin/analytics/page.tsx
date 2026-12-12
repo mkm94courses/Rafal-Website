@@ -87,7 +87,11 @@ async function Analytics() {
   const [subs, plans, recentLogs, counts, courseMakers] = await Promise.all([
     db.subscription.findMany({ select: { status: true, endDate: true, createdAt: true, planId: true, profileId: true } }),
     db.plan.findMany({ select: { id: true, nameAr: true, nameEn: true }, orderBy: { sortOrder: "asc" } }),
-    db.workoutLog.findMany({ where: { loggedAt: { gte: weekAgo } }, select: { profileId: true }, distinct: ["profileId"] }),
+    // trained this week: a set logged or a day finished
+    Promise.all([
+      db.workoutLog.findMany({ where: { loggedAt: { gte: weekAgo } }, select: { profileId: true }, distinct: ["profileId"] }),
+      db.workoutFinish.findMany({ where: { at: { gte: weekAgo } }, select: { profileId: true }, distinct: ["profileId"] }),
+    ]).then(([a, b]) => [...a, ...b]),
     Promise.all([
       db.exercise.count(),
       db.course.count({ where: { isTemplate: true } }),

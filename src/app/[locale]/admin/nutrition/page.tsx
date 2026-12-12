@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ArrowUpRight, Layers, Plus, UserRound, Utensils } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatDate, formatNumber, type Locale } from "@/i18n/config";
+import { fmt, formatDate, formatNumber, localName, type Locale } from "@/i18n/config";
 import type { Dict } from "@/i18n/dictionaries/ar";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
@@ -73,9 +73,9 @@ async function Diets({ searchParams }: { searchParams: SP }) {
       })
     : [];
   const owners = live
-    ? await db.profile.findMany({ where: { id: { in: diets.map((d) => d.forProfileId).filter((x): x is string => !!x) } }, select: { id: true, fullName: true } })
+    ? await db.profile.findMany({ where: { id: { in: diets.map((d) => d.forProfileId).filter((x): x is string => !!x) } }, select: { id: true, fullName: true, fullNameEn: true } })
     : [];
-  const ownerName = new Map(owners.map((o) => [o.id, o.fullName]));
+  const ownerName = new Map(owners.map((o) => [o.id, localName(o.fullName, o.fullNameEn, locale)]));
   const templates = diets.filter((d) => d.isTemplate);
   const custom = diets.filter((d) => !d.isTemplate);
   const view = sp.view === "custom" ? "custom" : "templates";

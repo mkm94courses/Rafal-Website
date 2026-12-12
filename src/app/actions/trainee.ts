@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertTrainee, isPreview } from "@/lib/auth";
@@ -55,7 +55,8 @@ export async function saveSet(input: { courseExerciseId: string; setIndex: numbe
   const { start, end } = baghdadDay(date);
   // a past day is stamped at noon Baghdad (09:00 UTC); today keeps the real time
   const loggedAt = date === today ? new Date() : new Date(start.getTime() + 12 * 3_600_000);
-  const where = { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, loggedAt: { gte: start, lt: end } };
+  // only the open workout: sets of a day the trainee already finished stay in the history untouched
+  const where = { profileId: profile.id, courseExerciseId: d.data.courseExerciseId, setIndex: d.data.setIndex, loggedAt: { gte: start, lt: end }, finishedAt: null };
   const { reps, weightKg } = d.data;
   await db.$transaction(async (tx) => {
     const today = await tx.workoutLog.findMany({ where, select: { id: true }, orderBy: { loggedAt: "desc" } });
@@ -72,6 +73,49 @@ export async function saveSet(input: { courseExerciseId: string; setIndex: numbe
   return { ok: true };
 }
 
+/**
+ * "Finish this day's workout": closes the sets logged for that course day on that date. They stay in
+ * the history (calendar, coach view); the training page then shows the day empty for the next session.
+ */
+export async function finishWorkoutDay(input: { dayId: string; date?: string }): Promise<R> {
+  if (isPreview) return { ok: false, error: "preview" };
+  const d = z
+    .object({
+      dayId: z.string().min(1).max(64),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+    })
+    .safeParse(input);
+  if (!d.success) return { ok: false, error: "invalid" };
+  const { profile, sub, readOnly } = await activeTrainee();
+  if (readOnly) return { ok: false, error: "readonly" };
+  const day = await db.courseDay.findUnique({ where: { id: d.data.dayId }, select: { courseId: true } });
+  if (!day || day.courseId !== profile.courseId) return { ok: false, error: "invalid" };
+
+  const date = d.data.date ?? baghdadKey();
+  const { min, max } = workoutDateBounds(sub?.startDate);
+  if (date < min || date > max) return { ok: false, error: "invalid" };
+  const { start, end } = baghdadDay(date);
+  const now = new Date();
+  // nothing typed is fine too: the day still ends, counts as trained, and the page starts over
+  await db.$transaction([
+    db.workoutLog.updateMany({
+      where: { profileId: profile.id, courseExercise: { dayId: d.data.dayId }, loggedAt: { gte: start, lt: end }, finishedAt: null },
+      data: { finishedAt: now },
+    }),
+    // stamped like a set: the real time today, noon Baghdad for an earlier day
+    db.workoutFinish.create({
+      data: { profileId: profile.id, dayId: d.data.dayId, at: date === baghdadKey() ? now : new Date(start.getTime() + 12 * 3_600_000) },
+    }),
+  ]);
+  // the calendar and history on the other trainee pages count this workout
+  revalidatePath("/[locale]/app", "layout");
+  refresh();
+  return { ok: true };
+}
+
 export async function addWeight(_: R | undefined, formData: FormData): Promise<R> {
   if (isPreview) return { ok: false, error: "preview" };
   const d = z
@@ -84,6 +128,8 @@ export async function addWeight(_: R | undefined, formData: FormData): Promise<R
   const { profile, readOnly } = await activeTrainee();
   if (readOnly) return { ok: false, error: "readonly" };
   await db.weightEntry.create({ data: { profileId: profile.id, weightKg: d.data.weightKg, date: d.data.date } });
+  // the weight shows on several trainee pages (home, progress, account): drop their cached copies too
+  revalidatePath("/[locale]/app", "layout");
   refresh();
   return { ok: true };
 }

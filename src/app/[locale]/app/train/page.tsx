@@ -103,7 +103,7 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
         </section>
 
         {/* ── Stages: warm-up, workout, cardio (one exercise per screen on phones) ── */}
-        <ExerciseStepper steps={steps} finishHref={`/${locale}/app`}>
+        <ExerciseStepper steps={steps} finish={me && !me.expired ? { dayId: current.id, dayLabel: dayName(current.order, locale), date: pastDate } : undefined}>
           {stages.map((sec) => {
             const list = items.filter((it) => it.section === sec);
             const c = SECTION_COLORS[sec];
@@ -178,7 +178,8 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
                         )}
 
                         <SetLogger
-                          key={`${it.id}:${date}`}
+                          // the saved count is in the key: after "finish" the reloaded (empty) sets replace what was typed
+                          key={`${it.id}:${date}:${savedSets[it.id]?.length ?? 0}`}
                           itemId={it.id}
                           sets={values.length}
                           reps={it.reps}

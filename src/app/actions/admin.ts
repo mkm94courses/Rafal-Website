@@ -12,6 +12,7 @@ import { MAX_SETS, MUSCLES, normalizeTargets, SECTIONS, toEditorDays, type Edito
 import { EXERCISE_MUSCLES, EXERCISE_TYPES } from "@/lib/muscles";
 import { isSeason, LEGACY_CHRISTMAS_KEY, SEASON_KEY } from "@/lib/seasons";
 import { alignMonthEdges, openMonths, setMonthProgram, shiftMonths } from "@/lib/months";
+import { toLatinDigits } from "@/lib/digits";
 import type { ExerciseCategory, MealType } from "@/generated/prisma/client";
 
 const DAY = 86_400_000;
@@ -29,10 +30,11 @@ function webUrl(raw: string, allowPath = false): string | null {
 }
 /** Server-side input limits: text is capped, numbers are kept in range, dates must be real dates. */
 const MAX_TEXT = 5000;
-const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim().slice(0, MAX_TEXT);
+// Arabic digits (٠-٩) become English ones: every number in the system is stored and shown in English digits
+const str = (f: FormData, k: string) => toLatinDigits(String(f.get(k) ?? "")).trim().slice(0, MAX_TEXT);
 const opt = (f: FormData, k: string) => str(f, k) || null;
 const int = (f: FormData, k: string, d = 0, min = 0, max = 100_000) => {
-  const n = Number(f.get(k));
+  const n = Number(str(f, k));
   return Number.isFinite(n) && str(f, k) !== "" ? Math.min(max, Math.max(min, n)) : d;
 };
 const date = (f: FormData, k: string) => {
@@ -733,7 +735,7 @@ export async function savePlan(formData: FormData) {
     durationDays: z.coerce.number().int().min(1).default(30),
     sortOrder: z.coerce.number().int().default(0),
   });
-  const d = schema.safeParse({ ...Object.fromEntries(formData), nameEn: str(formData, "nameEn") || str(formData, "nameAr") });
+  const d = schema.safeParse({ ...Object.fromEntries([...formData.keys()].map((k) => [k, str(formData, k)])), nameEn: str(formData, "nameEn") || str(formData, "nameAr") });
   if (!d.success) return;
   const lines = (k: string) => str(formData, k).split("\n").map((x) => x.trim()).filter(Boolean);
   const data = {

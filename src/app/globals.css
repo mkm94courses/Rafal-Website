@@ -2264,3 +2264,82 @@ html[data-editing] [data-edit] {
   outline: 2px dashed var(--warn);
   outline-offset: -6px;
 }
+
+/* ───────────────────────── Trainee pages (home, account): entrance motion ───────────────────────── */
+/* Cards rise in turn, then the data draws itself: ring fills, journey track grows and the
+   "now" marker slides to its spot, meters fill segment by segment, choice tiles pop in.
+   --d staggers siblings. Reduced motion collapses all of it (see the base layer). */
+.fx-enter > * {
+  animation: var(--animate-rise);
+}
+.fx-enter > :nth-child(2) { animation-delay: 90ms; }
+.fx-enter > :nth-child(3) { animation-delay: 180ms; }
+.fx-enter > :nth-child(4) { animation-delay: 270ms; }
+.fx-enter > :nth-child(5) { animation-delay: 360ms; }
+
+.fx-ring {
+  animation: fx-ring 1500ms var(--ease-out-soft) 350ms both;
+}
+@keyframes fx-ring {
+  from {
+    stroke-dashoffset: var(--ring-c);
+  }
+}
+
+.fx-grow-x {
+  transform-origin: left center;
+  animation: fx-grow-x 1200ms var(--ease-out-soft) var(--d, 300ms) both;
+}
+[dir="rtl"] .fx-grow-x {
+  transform-origin: right center;
+}
+@keyframes fx-grow-x {
+  from {
+    scale: 0 1;
+  }
+}
+
+.fx-rise-y {
+  transform-origin: center bottom;
+  animation: fx-rise-y 650ms var(--ease-out-soft) var(--d, 300ms) both;
+}
+@keyframes fx-rise-y {
+  from {
+    opacity: 0;
+    scale: 1 0.2;
+  }
+}
+
+.fx-pop {
+  animation: fx-pop 550ms var(--ease-out-soft) var(--d, 300ms) both;
+}
+@keyframes fx-pop {
+  from {
+    opacity: 0;
+    scale: 0.82;
+  }
+}
+
+/* the "now" marker travels from the start of the track, then keeps a slow glow */
+.fx-marker {
+  animation:
+    fx-marker 1200ms var(--ease-out-soft) 300ms both,
+    fx-glow 2.6s ease-in-out 1.7s infinite;
+}
+@keyframes fx-marker {
+  from {
+    inset-inline-start: -12px;
+  }
+}
+@keyframes fx-glow {
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in oklab, var(--volt) 0%, transparent);
+  }
+}
+
+/* wait for the first-load curtain to lift, like the landing hero */
+@media (scripting: enabled) {
+  html:not([data-ready]) :is(.fx-enter, .fx-enter *) {
+    animation-play-state: paused;
+  }
+}

@@ -24,7 +24,7 @@ export async function getDashboard() {
   // still needs a course or a diet plan / has both and only waits on activation
   const prepareWhere = { ...notActive, profile: PROGRAM_MISSING };
   const activateWhere = { ...notActive, profile: PROGRAM_READY };
-  const [active, expiring, renewals, fresh, expired, toPrepare, plans, logs, recentRenewals, activeProfiles, expiredCount, prepareCount, toActivate, activateCount] = await Promise.all([
+  const [active, expiring, renewals, fresh, expired, toPrepare, plans, setLogs, recentRenewals, activeProfiles, expiredCount, prepareCount, toActivate, activateCount] = await Promise.all([
     db.subscription.count({ where: { status: "ACTIVE", endDate: { gte: now } } }),
     db.subscription.count({ where: { status: "ACTIVE", endDate: { gte: now, lte: soon } } }),
     db.renewalRequest.count({ where: { status: "OPEN" } }),
@@ -37,7 +37,11 @@ export async function getDashboard() {
     }),
     db.subscription.findMany({ where: prepareWhere, include: { profile: true, plan: true }, take: 6, orderBy: { createdAt: "asc" } }),
     db.plan.findMany({ include: { _count: { select: { subscriptions: { where: { status: "ACTIVE" } } } } }, orderBy: { sortOrder: "asc" } }),
-    db.workoutLog.findMany({ where: { loggedAt: { gte: weekAgo } }, select: { loggedAt: true, profileId: true } }),
+    // trained = a set logged or a day finished (finish counts even with nothing typed)
+    Promise.all([
+      db.workoutLog.findMany({ where: { loggedAt: { gte: weekAgo } }, select: { loggedAt: true, profileId: true } }),
+      db.workoutFinish.findMany({ where: { at: { gte: weekAgo } }, select: { at: true, profileId: true } }),
+    ]),
     db.renewalRequest.findMany({ where: { status: "OPEN" }, include: { profile: true, plan: true }, take: 5, orderBy: { createdAt: "desc" } }),
     db.subscription.findMany({ where: { status: "ACTIVE", endDate: { gte: now } }, select: { profileId: true, profile: true } }),
     db.subscription.count({ where: expiredWhere }),
@@ -46,6 +50,7 @@ export async function getDashboard() {
     db.subscription.count({ where: activateWhere }),
   ]);
 
+  const logs = [...setLogs[0], ...setLogs[1].map((f) => ({ loggedAt: f.at, profileId: f.profileId }))];
   const loggedRecently = new Set(logs.map((l) => l.profileId));
   const inactiveAll = activeProfiles.filter((s) => !loggedRecently.has(s.profileId));
   const inactive = inactiveAll.slice(0, 5);

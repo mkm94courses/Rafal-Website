@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useI18n } from "@/i18n/client";
 import { dayName, plural } from "@/i18n/config";
 import { cn } from "@/lib/cn";
@@ -21,8 +20,6 @@ export function DaySwitcher({ days, initial, base, date, panels }: { days: Day[]
   const nav = useRef<HTMLElement>(null);
   const panelRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rtl = locale === "ar";
-  const Back = rtl ? ChevronRight : ChevronLeft;
-  const Forward = rtl ? ChevronLeft : ChevronRight;
 
   const hrefOf = (d: Day) => {
     const q = new URLSearchParams({ day: String(d.order) });
@@ -55,9 +52,6 @@ export function DaySwitcher({ days, initial, base, date, panels }: { days: Day[]
       if (toTop) top.current?.scrollIntoView({ behavior, block: "start" });
     });
   };
-
-  const prev = days[idx - 1];
-  const next = days[idx + 1];
 
   return (
     <div ref={top} className="grid scroll-mt-4 gap-3">
@@ -112,30 +106,6 @@ export function DaySwitcher({ days, initial, base, date, panels }: { days: Day[]
           {p}
         </div>
       ))}
-
-      {/* previous / next day */}
-      <nav aria-label={t.app.program} className="mt-3 grid grid-cols-2 gap-3 lg:mt-5">
-        {prev ? (
-          <button type="button" onClick={() => select(idx - 1, true)} className="card press flex items-center gap-3 p-4 text-start hover:border-line-strong">
-            <Back className="size-5 shrink-0 text-ink-muted" />
-            <span className="min-w-0">
-              <span className="block text-[13px] text-ink-muted">{tr.prevDay}</span>
-              <span className="block truncate font-bold">{dayName(prev.order, locale)}</span>
-            </span>
-          </button>
-        ) : (
-          <span />
-        )}
-        {next && (
-          <button type="button" onClick={() => select(idx + 1, true)} className="press flex items-center justify-end gap-3 rounded-md bg-volt p-4 text-end text-on-volt">
-            <span className="min-w-0">
-              <span className="block text-[13px] text-on-volt/70">{tr.nextDay}</span>
-              <span className="block truncate font-bold">{dayName(next.order, locale)}</span>
-            </span>
-            <Forward className="size-5 shrink-0" />
-          </button>
-        )}
-      </nav>
     </div>
   );
 }

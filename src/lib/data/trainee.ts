@@ -68,17 +68,23 @@ export async function getDietFor(dietId: string | null) {
  * date (day 1, day 2 …), sorted. Usually one; two when the trainee did two days on the same date.
  */
 export async function getWorkoutDates(profileId: string, monthStart: Date, monthEnd: Date): Promise<Map<string, number[]>> {
-  const logs = await db.workoutLog.findMany({
-    where: { profileId, loggedAt: { gte: monthStart, lt: monthEnd } },
-    select: { loggedAt: true, courseExercise: { select: { day: { select: { order: true } } } } },
-  });
+  // a day counts when a set was logged on it or the trainee pressed "finish" (even with nothing typed)
+  const [logs, finishes] = await Promise.all([
+    db.workoutLog.findMany({
+      where: { profileId, loggedAt: { gte: monthStart, lt: monthEnd } },
+      select: { loggedAt: true, courseExercise: { select: { day: { select: { order: true } } } } },
+    }),
+    db.workoutFinish.findMany({ where: { profileId, at: { gte: monthStart, lt: monthEnd } }, select: { at: true, day: { select: { order: true } } } }),
+  ]);
   const byDate = new Map<string, Set<number>>();
-  for (const l of logs) {
-    const key = l.loggedAt.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" });
+  const add = (at: Date, order: number) => {
+    const key = at.toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" });
     const set = byDate.get(key) ?? new Set<number>();
-    set.add(l.courseExercise.day.order);
+    set.add(order);
     byDate.set(key, set);
-  }
+  };
+  for (const l of logs) add(l.loggedAt, l.courseExercise.day.order);
+  for (const f of finishes) add(f.at, f.day.order);
   return new Map([...byDate].map(([k, s]) => [k, [...s].sort((a, b) => a - b)]));
 }
 
@@ -116,7 +122,8 @@ export async function getSetsOn(profileId: string, itemIds: string[], dateKey: s
   if (!itemIds.length) return {};
   const { start, end } = baghdadDay(dateKey);
   const logs = await db.workoutLog.findMany({
-    where: { profileId, courseExerciseId: { in: itemIds }, loggedAt: { gte: start, lt: end } },
+    // finished workouts are history: the page shows only the open one
+    where: { profileId, courseExerciseId: { in: itemIds }, loggedAt: { gte: start, lt: end }, finishedAt: null },
     select: { courseExerciseId: true, setIndex: true, reps: true, weightKg: true },
     orderBy: { loggedAt: "asc" }, // the latest entry for a set wins
   });

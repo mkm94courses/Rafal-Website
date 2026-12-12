@@ -8,11 +8,15 @@ import { getCourseFor, getPoints, getTrainee, getWorkoutDates, subscriptionProgr
 import { MonthCalendar, monthLabel } from "@/components/app/calendar";
 import { RenewButton } from "@/components/app/renew-button";
 import { ProgressRing, Skeleton } from "@/components/ui/misc";
+import { CountUp } from "@/components/motion/count-up";
 import { cn } from "@/lib/cn";
 import { getSiteContent } from "@/lib/data/public";
 import { isShown, type AppPart } from "@/lib/site-config";
 import { avatarSrc } from "@/lib/avatar";
 import { SubscriptionGate } from "@/components/app/subscription-gate";
+import { LiveClock } from "@/components/app/live-clock";
+import { LangSwitch } from "@/components/ui/lang-switch";
+import { LogoutButton } from "@/components/app/account-forms";
 
 export default function TraineeHome() {
   return (
@@ -39,7 +43,7 @@ async function Home() {
         getCourseFor(profile.courseId),
         getWorkoutDates(profile.id, monthStart, monthEnd),
         getPoints(profile.id),
-        db.weightEntry.findFirst({ where: { profileId: profile.id }, orderBy: { date: "desc" } }),
+        db.weightEntry.findFirst({ where: { profileId: profile.id }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
         db.renewalRequest.findFirst({ where: { profileId: profile.id, status: "OPEN" } }),
       ])
     : [null, new Map<string, number[]>(), 0, null, null];
@@ -63,14 +67,14 @@ async function Home() {
   const missingCourse = !!profile && !course;
   const missingDiet = !!profile && !profile.dietPlanId;
   const pendingSub = missingCourse && missingDiet ? t.app.pendingSub : missingCourse ? t.app.pendingSubCourse : t.app.pendingSubDiet;
-  const todayLabel = formatDate(new Date(), locale, { weekday: "long", year: undefined });
+  const todayLabel = formatDate(new Date(), locale, { weekday: "long" });
   const statusTone = me?.expired ? "danger" : sub?.status === "ACTIVE" ? "success" : "muted";
 
   return (
-    <div className="grid gap-6 pt-4 lg:gap-8 lg:pt-10">
+    <div className="fx-enter grid gap-6 pt-4 lg:gap-8 lg:pt-10">
       {/* Header — who, and what day it is */}
-      <header className="flex items-center justify-between gap-4 border-b border-line pb-5">
-        <div className="flex min-w-0 items-center gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
           <Link
             href={`${base}/profile`}
             className="press grid size-14 shrink-0 place-items-center overflow-hidden rounded-full bg-volt-soft text-[22px] font-bold text-accent ring-2 ring-volt/60 ring-offset-2 ring-offset-surface"
@@ -83,15 +87,16 @@ async function Home() {
               firstName.charAt(0)
             )}
           </Link>
-          <div className="min-w-0">
-            <p className="text-[15px] text-ink-muted">{t.app.hello}</p>
-            <h1 className="truncate text-[30px] leading-tight font-bold md:text-[36px]">{firstName}</h1>
+          <h1 className="min-w-0 truncate text-[24px] leading-tight font-bold sm:text-[28px] md:text-[34px]">
+            <span className="font-medium text-ink-muted">{t.app.hello}</span> {firstName}
+          </h1>
+          {/* phones and tablets have no sidebar, so the language switch and sign-out live here */}
+          <div className="ms-auto flex shrink-0 items-center gap-2 lg:hidden">
+            <LangSwitch className="min-h-10 shrink-0 gap-1.5 border border-line px-2.5 text-[13px] text-ink [&>svg]:size-4" />
+            <LogoutButton iconOnly buttonClassName="min-h-10 min-w-10 px-0" />
           </div>
         </div>
-        <p className="hidden shrink-0 items-center gap-2 rounded-sm border border-line px-3 py-2 text-[14px] text-ink-muted sm:flex">
-          <CalendarDays className="size-4" />
-          {todayLabel}
-        </p>
+        <LiveClock initialDate={todayLabel} className="w-full shrink-0 sm:w-auto [&>p:first-child]:flex-1 sm:[&>p:first-child]:flex-none" />
       </header>
 
       {/* State banners — the whole block is tinted, no edge stripes */}
@@ -136,9 +141,11 @@ async function Home() {
           </div>
 
           <div className="mt-6 flex flex-col items-center gap-6 sm:flex-row">
-            <ProgressRing value={prog.total ? 1 - prog.ratio : 0} size={128} stroke={9}>
+            <ProgressRing value={prog.total ? 1 - prog.ratio : 0} size={128} stroke={9} animate>
               <div>
-                <p className="metric text-[38px] leading-none font-semibold">{formatNumber(prog.left, "en")}</p>
+                <p className="metric text-[38px] leading-none font-semibold">
+                  <CountUp value={formatNumber(prog.left, "en")} duration={1500} />
+                </p>
                 <p className="mt-1.5 text-[13px] text-ink-muted">{t.app.daysLeftShort}</p>
               </div>
             </ProgressRing>
@@ -149,7 +156,9 @@ async function Home() {
               </dl>
               <div>
                 <div className="h-2 overflow-hidden rounded-full bg-line">
-                  <div className="h-full rounded-full bg-volt transition-all duration-300" style={{ width: `${prog.ratio * 100}%` }} />
+                  <div className="h-full" style={{ width: `${prog.ratio * 100}%` }}>
+                    <div className="fx-grow-x size-full rounded-full bg-volt" style={{ "--d": "500ms" } as React.CSSProperties} />
+                  </div>
                 </div>
                 <p className="mt-2 text-[13px] text-ink-muted">
                   {t.app.elapsedOf.replace("{a}", formatNumber(prog.elapsed, "en")).replace("{b}", formatNumber(prog.total, "en"))}
@@ -181,7 +190,9 @@ async function Home() {
               </div>
             </div>
             <p className="flex items-baseline gap-1.5 rounded-sm bg-surface px-3 py-2 text-[14px] text-ink-muted">
-              <span className="metric text-[20px] font-semibold text-ink">{formatNumber(done.size, "en")}</span>
+              <span className="metric text-[20px] font-semibold text-ink">
+                <CountUp value={formatNumber(done.size, "en")} />
+              </span>
               {t.app.monthWorkouts}
             </p>
           </div>
@@ -253,7 +264,7 @@ function QuickTile({
       </div>
       <div>
         <p className="metric text-[30px] leading-none font-semibold">
-          {value}
+          <CountUp value={value} />
           {unit && <span className="ms-1.5 text-[14px] font-normal text-ink-muted">{unit}</span>}
         </p>
         <p className="mt-2 text-[14px] text-ink-muted">{label}</p>

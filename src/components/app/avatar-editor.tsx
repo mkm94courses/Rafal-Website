@@ -17,13 +17,15 @@ export function AvatarEditor({
   name,
   size,
   tone,
+  menu,
   className,
   children,
 }: {
   src: string | null;
   name: string;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
   tone?: "default" | "onPhoto";
+  menu?: boolean;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -65,7 +67,7 @@ export function AvatarEditor({
   };
 
   return (
-    <AvatarInput src={preview ?? src} name={name} onChange={upload} onRemove={remove} busy={busy} size={size} tone={tone} className={className}>
+    <AvatarInput src={preview ?? src} name={name} onChange={upload} onRemove={remove} busy={busy} size={size} tone={tone} menu={menu} className={className}>
       {children}
     </AvatarInput>
   );

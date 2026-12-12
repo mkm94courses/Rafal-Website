@@ -21,9 +21,7 @@ export function CountUp({ value, duration = 1100 }: { value: string; duration?: 
   useEffect(() => {
     if (target == null || !ref.current || (matchMedia("(prefers-reduced-motion: reduce)").matches || fxOffInDom("countup"))) return;
     let raf = 0;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
+    const run = () => {
       const start = performance.now();
       const tick = (now: number) => {
         const p = Math.min((now - start) / duration, 1);
@@ -32,10 +30,24 @@ export function CountUp({ value, duration = 1100 }: { value: string; duration?: 
         if (p < 1) raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
+    };
+    // don't count behind the first-load curtain: wait until PageLoader marks the page ready
+    const root = document.documentElement;
+    const mo = new MutationObserver(() => {
+      if (!root.hasAttribute("data-ready")) return;
+      mo.disconnect();
+      run();
+    });
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      if (root.hasAttribute("data-ready")) run();
+      else mo.observe(root, { attributes: true, attributeFilter: ["data-ready"] });
     });
     io.observe(ref.current);
     return () => {
       io.disconnect();
+      mo.disconnect();
       cancelAnimationFrame(raf);
     };
   }, [target, duration]);

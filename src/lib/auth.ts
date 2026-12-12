@@ -1,28 +1,32 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { AUTH_EMAIL_DOMAIN, isDbConfigured, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import { toLatinDigits } from "@/lib/digits";
 import type { Locale } from "@/i18n/config";
 
 /** True while Supabase / database are not connected: screens render empty for design review. */
 export const isPreview = !isSupabaseConfigured || !isDbConfigured;
 
-export async function getAuthUserId(): Promise<string | null> {
+/** Cached per request: the layout, header and page share one session check. */
+export const getAuthUserId = cache(async (): Promise<string | null> => {
   if (isPreview) return null;
   // The session check reads the clock (token expiry): keep it out of the prerender
   await io();
   const supabase = await createSupabaseServer();
   const { data } = await supabase.auth.getClaims();
   return (data?.claims?.sub as string | undefined) ?? null;
-}
+});
 
-export async function getCurrentProfile() {
+/** Cached per request: one profile query however many components ask for it. */
+export const getCurrentProfile = cache(async () => {
   const id = await getAuthUserId();
   if (!id) return null;
   return db.profile.findUnique({ where: { id } });
-}
+});
 
 /** Trainee area guard. Returns null in preview mode. */
 export async function requireTrainee(locale: Locale) {
@@ -58,7 +62,7 @@ export async function assertTrainee() {
 export const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
 export function normalizeUsername(u: string) {
-  return u.trim().toLowerCase();
+  return toLatinDigits(u).trim().toLowerCase();
 }
 
 /**
@@ -70,5 +74,5 @@ export function usernameToEmail(username: string) {
   return u.includes("@") ? u : `${u}@${AUTH_EMAIL_DOMAIN}`;
 }
 export function normalizePhone(phone: string) {
-  return phone.replace(/\D/g, "").replace(/^964/, "0");
+  return toLatinDigits(phone).replace(/\D/g, "").replace(/^964/, "0");
 }

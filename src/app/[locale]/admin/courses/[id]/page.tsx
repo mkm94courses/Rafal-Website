@@ -73,12 +73,12 @@ async function Builder({ params, searchParams }: { params: Props["params"]; sear
   ]);
   if (!course) notFound();
   const [owner, source, copies, trainees] = await Promise.all([
-    course.forProfileId ? db.profile.findUnique({ where: { id: course.forProfileId }, select: { id: true, fullName: true } }) : null,
+    course.forProfileId ? db.profile.findUnique({ where: { id: course.forProfileId }, select: { id: true, fullName: true, fullNameEn: true } }) : null,
     course.sourceId ? db.course.findUnique({ where: { id: course.sourceId }, select: { id: true, name: true, nameEn: true } }) : null,
     db.course.findMany({ where: { sourceId: course.id, forProfileId: { not: null } }, orderBy: { createdAt: "desc" }, select: { id: true, forProfileId: true } }),
-    db.profile.findMany({ where: { role: "TRAINEE" }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, memberCode: true } }),
+    db.profile.findMany({ where: { role: "TRAINEE" }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, fullNameEn: true, memberCode: true } }),
   ]);
-  const traineeName = new Map(trainees.map((p) => [p.id, p.fullName]));
+  const traineeName = new Map(trainees.map((p) => [p.id, localName(p.fullName, p.fullNameEn, locale)]));
   const printHref = `/${locale}/print/course/${course.id}${owner ? `?profile=${owner.id}` : ""}`;
   const exName = (e: { nameAr: string; nameEn: string }) => (locale === "ar" ? e.nameAr : e.nameEn);
   const exerciseCount = course.days.reduce((n, d) => n + d.items.length, 0);
@@ -153,7 +153,7 @@ async function Builder({ params, searchParams }: { params: Props["params"]; sear
                 >
                   <UserRound className="size-3.5 shrink-0" />
                   <span className="truncate">
-                    {cp.customFor} {owner.fullName}
+                    {cp.customFor} {localName(owner.fullName, owner.fullNameEn, locale)}
                   </span>
                 </Link>
               ) : (
@@ -269,7 +269,7 @@ async function Builder({ params, searchParams }: { params: Props["params"]; sear
                 placeholder={ct.pickTrainee}
                 className="min-w-56 flex-1"
                 buttonClassName="h-11"
-                options={trainees.map((p) => ({ value: p.id, label: `${p.fullName} · ${memberId(p.memberCode)}` }))}
+                options={trainees.map((p) => ({ value: p.id, label: `${localName(p.fullName, p.fullNameEn, locale)} · ${memberId(p.memberCode)}` }))}
               />
               <SubmitButton size="sm" className="h-11 shrink-0">
                 {a.assign}

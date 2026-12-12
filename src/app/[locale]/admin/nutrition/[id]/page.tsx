@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ArrowLeft, Flame, Layers, Plus, UserRound, Utensils } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { fmt, formatNumber } from "@/i18n/config";
+import { fmt, formatNumber, localName } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
 import { addDietOption, addMeal, addMealItem, deleteDiet, deleteDietOption, deleteMeal, deleteMealItem, updateDiet, updateMeal } from "@/app/actions/admin";
@@ -71,7 +71,7 @@ async function Builder({
   const optionsCount = Math.max(diet.optionsCount, ...diet.meals.map((m) => m.option));
   const option = Math.min(optionsCount, Math.max(1, Number(sp.opt) || 1));
   const optionName = (o: number) => t.app.optionNames[o - 1] ?? `${t.app.option1.split(" ")[0]} ${o}`;
-  const owner = diet.forProfileId ? await db.profile.findUnique({ where: { id: diet.forProfileId }, select: { id: true, fullName: true } }) : null;
+  const owner = diet.forProfileId ? await db.profile.findUnique({ where: { id: diet.forProfileId }, select: { id: true, fullName: true, fullNameEn: true } }) : null;
   const meals = diet.meals.filter((m) => m.option === option);
   const catLabel = (c: string) => a.foodCats[c as keyof typeof a.foodCats] ?? c;
   const name = (f: { nameAr: string; nameEn: string }) => (locale === "ar" ? f.nameAr : f.nameEn || f.nameAr);
@@ -111,7 +111,7 @@ async function Builder({
                   className="inline-flex items-center gap-1.5 rounded-full bg-volt-soft px-2.5 py-1 text-[12px] font-semibold text-accent transition-colors hover:bg-volt hover:text-on-volt"
                 >
                   <UserRound className="size-3.5" />
-                  {`${a.owner} ${owner.fullName}`}
+                  {`${a.owner} ${localName(owner.fullName, owner.fullNameEn, locale)}`}
                 </Link>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-2.5 py-1 text-[12px] text-ink-muted">

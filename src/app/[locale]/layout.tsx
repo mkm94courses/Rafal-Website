@@ -9,6 +9,7 @@ import { RevealObserver } from "@/components/motion/reveal-observer";
 import { PageLoader } from "@/components/motion/page-loader";
 import { Notifier } from "@/components/ui/notify";
 import { TooltipLayer } from "@/components/ui/tooltip-layer";
+import { LatinDigits } from "@/components/ui/latin-digits";
 import { getSiteContent } from "@/lib/data/public";
 import { fxAttributes, fxOn } from "@/lib/site-config";
 import { preconnect } from "react-dom";
@@ -70,6 +71,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[locale]">)
           <TooltipLayer />
         </I18nProvider>
         <RevealObserver />
+        <LatinDigits />
         {loader && <PageLoader name={t.brand.name} label={t.common.loading.replace(/…$/, "")} />}
       </body>
     </html>

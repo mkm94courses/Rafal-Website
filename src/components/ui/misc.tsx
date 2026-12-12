@@ -157,11 +157,14 @@ export function ProgressRing({
   value,
   size = 120,
   stroke = 8,
+  animate,
   children,
 }: {
   value: number; // 0..1
   size?: number;
   stroke?: number;
+  /** Fill from empty on first paint (.fx-ring in globals.css). */
+  animate?: boolean;
   children?: React.ReactNode;
 }) {
   const r = (size - stroke) / 2;
@@ -181,6 +184,8 @@ export function ProgressRing({
           strokeLinecap="butt"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - v)}
+          className={animate ? "fx-ring" : undefined}
+          style={animate ? ({ "--ring-c": c } as React.CSSProperties) : undefined}
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children}</div>

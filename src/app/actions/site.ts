@@ -9,6 +9,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { MEDIA_BUCKET } from "@/lib/env";
 import { DRAFT_PREFIX, FLAG_KEYS, OFF } from "@/lib/site-config";
 import { ALIASES, EDITOR_FIELDS, EDITOR_VIS_KEYS } from "@/lib/site-editor";
+import { toLatinDigits } from "@/lib/digits";
 
 const MAX_TEXT = 5000;
 const IMAGE_EXT = new Set(["jpg", "jpeg", "png", "webp", "avif"]);
@@ -45,7 +46,7 @@ function webUrl(raw: string): string {
   }
 }
 
-const clean = (v: unknown) => String(v ?? "").replace(/\r\n/g, "\n").trim().slice(0, MAX_TEXT);
+const clean = (v: unknown) => toLatinDigits(String(v ?? "")).replace(/\r\n/g, "\n").trim().slice(0, MAX_TEXT);
 
 /** Normalises one editor entry, or null if the key isn't editable. */
 function normalise(key: string, ar: unknown, en: unknown): { ar: string; en: string } | null {

@@ -11,7 +11,7 @@ export type MonthState = "pending" | "upcoming" | "current" | "done";
  * with what happened in it (weight, training days, uploads) read from the dated records.
  */
 export async function traineeHistory(profileId: string, signUpWeight: number | null) {
-  const [months, weights, logs, attachments] = await Promise.all([
+  const [months, weights, logs, finishes, attachments] = await Promise.all([
     db.trainingMonth.findMany({
       where: { profileId },
       orderBy: { number: "asc" },
@@ -21,8 +21,10 @@ export async function traineeHistory(profileId: string, signUpWeight: number | n
         dietPlan: { select: { id: true, name: true, calories: true, _count: { select: { meals: true } } } },
       },
     }),
-    db.weightEntry.findMany({ where: { profileId }, orderBy: { date: "asc" }, select: { weightKg: true, date: true } }),
+    db.weightEntry.findMany({ where: { profileId }, orderBy: [{ date: "asc" }, { id: "asc" }], select: { weightKg: true, date: true } }),
     db.workoutLog.findMany({ where: { profileId }, select: { loggedAt: true } }),
+    // "finish" pressed with nothing typed still makes it a training day
+    db.workoutFinish.findMany({ where: { profileId }, select: { at: true } }),
     db.attachment.findMany({ where: { profileId }, orderBy: { createdAt: "asc" } }),
   ]);
 
@@ -47,6 +49,7 @@ export async function traineeHistory(profileId: string, signUpWeight: number | n
   };
   const weightsBy = byMonth(weights, (w) => w.date);
   const logsBy = byMonth(logs, (l) => l.loggedAt);
+  const finishesBy = byMonth(finishes, (f) => f.at);
   const filesBy = byMonth(attachments, (a) => a.createdAt);
 
   let previousEnd: number | null = signUpWeight;
@@ -71,6 +74,7 @@ export async function traineeHistory(profileId: string, signUpWeight: number | n
     if (answers) previousAnswers = answers;
 
     const monthLogs = logsBy.get(m.number) ?? [];
+    const monthDays = new Set([...monthLogs.map((l) => DAY_KEY(l.loggedAt)), ...(finishesBy.get(m.number) ?? []).map((f) => DAY_KEY(f.at))]);
     return {
       ...m,
       state,
@@ -78,7 +82,7 @@ export async function traineeHistory(profileId: string, signUpWeight: number | n
       previousAnswers: prev,
       changed,
       weight: { start: startWeight, end: endWeight, entries: ws.length },
-      training: { days: new Set(monthLogs.map((l) => DAY_KEY(l.loggedAt))).size, sets: monthLogs.length },
+      training: { days: monthDays.size, sets: monthLogs.length },
       files: filesBy.get(m.number) ?? [],
     };
   });

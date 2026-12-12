@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { getI18n } from "@/i18n/server";
 import type { Locale } from "@/i18n/config";
-import { fmt, formatDate, formatNumber } from "@/i18n/config";
+import { fmt, formatDate, formatNumber, localName } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
 import { staffGate } from "@/lib/data/admin";
@@ -67,12 +67,12 @@ async function Challenges({ searchParams }: { searchParams: PageProps<"/[locale]
         db.challenge.findMany({ orderBy: [{ isActive: "desc" }, { createdAt: "desc" }] }),
         db.challengeSubmission.findMany({
           where: { status: "PENDING" },
-          include: { challenge: true, profile: { select: { id: true, fullName: true } } },
+          include: { challenge: true, profile: { select: { id: true, fullName: true, fullNameEn: true } } },
           orderBy: { createdAt: "asc" },
         }),
         db.challengeSubmission.findMany({
           where: { status: { not: "PENDING" } },
-          include: { challenge: true, profile: { select: { id: true, fullName: true } } },
+          include: { challenge: true, profile: { select: { id: true, fullName: true, fullNameEn: true } } },
           orderBy: { reviewedAt: "desc" },
           take: 20,
         }),
@@ -131,13 +131,13 @@ async function Challenges({ searchParams }: { searchParams: PageProps<"/[locale]
             {pending.map((s) => (
               <li key={s.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:px-5">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar name={s.profile.fullName} />
+                  <Avatar name={localName(s.profile.fullName, s.profile.fullNameEn, locale)} />
                   <div className="min-w-0 flex-1">
                     <Link
                       href={`${sub}/${s.profile.id}`}
                       className="block truncate text-[16px] font-semibold transition-colors duration-150 hover:text-accent"
                     >
-                      {s.profile.fullName}
+                      {localName(s.profile.fullName, s.profile.fullNameEn, locale)}
                     </Link>
                     <p className="truncate text-[14px] text-ink-muted">{title(s.challenge)}</p>
                   </div>
@@ -267,13 +267,13 @@ async function Challenges({ searchParams }: { searchParams: PageProps<"/[locale]
               const ok = s.status === "APPROVED";
               return (
                 <li key={s.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                  <Avatar name={s.profile.fullName} />
+                  <Avatar name={localName(s.profile.fullName, s.profile.fullNameEn, locale)} />
                   <div className="min-w-0 flex-1">
                     <Link
                       href={`${sub}/${s.profile.id}`}
                       className="block truncate font-medium transition-colors duration-150 hover:text-accent"
                     >
-                      {s.profile.fullName}
+                      {localName(s.profile.fullName, s.profile.fullNameEn, locale)}
                     </Link>
                     <p className="truncate text-[14px] text-ink-muted">{title(s.challenge)}</p>
                   </div>

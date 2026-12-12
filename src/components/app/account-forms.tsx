@@ -29,14 +29,15 @@ export function ChangePasswordForm() {
   );
 }
 
-export function LogoutButton({ className, buttonClassName }: { className?: string; buttonClassName?: string }) {
+/** `iconOnly`: just the door icon (tight headers on phones); the label stays for screen readers. */
+export function LogoutButton({ className, buttonClassName, iconOnly }: { className?: string; buttonClassName?: string; iconOnly?: boolean }) {
   const { locale, t } = useI18n();
   return (
     <form action={logout} className={className}>
       <input type="hidden" name="locale" value={locale} />
-      <Button variant="danger" type="submit" className={cn("w-full", buttonClassName)} title={t.common.logout}>
+      <Button variant="danger" type="submit" className={cn("w-full", buttonClassName)} title={t.common.logout} aria-label={iconOnly ? t.common.logout : undefined}>
         <LogOut className="rtl-flip size-4 shrink-0" />
-        <span className="collapsed:hidden">{t.common.logout}</span>
+        {!iconOnly && <span className="collapsed:hidden">{t.common.logout}</span>}
       </Button>
     </form>
   );

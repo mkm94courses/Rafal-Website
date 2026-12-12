@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { defaultLocale, isLocale } from "@/i18n/config";
-import { SESSION_COOKIE_OPTIONS } from "@/lib/env";
+import { KEEP_COOKIE, SESSION_COOKIE_OPTIONS, sessionCookie } from "@/lib/env";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey =
@@ -29,6 +29,8 @@ export async function proxy(request: NextRequest) {
 
   // 2) Keep the Supabase session fresh (only once Supabase is configured)
   if (supabaseUrl && supabaseKey) {
+    // "remember me" unticked: refreshed login cookies stay browser-session cookies
+    const keep = request.cookies.get(KEEP_COOKIE)?.value !== "0";
     const supabase = createServerClient(supabaseUrl, supabaseKey, {
       cookieOptions: SESSION_COOKIE_OPTIONS,
       cookies: {
@@ -36,7 +38,7 @@ export async function proxy(request: NextRequest) {
         setAll: (toSet) => {
           toSet.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({ request });
-          toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+          toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, sessionCookie(options, keep)));
         },
       },
     });

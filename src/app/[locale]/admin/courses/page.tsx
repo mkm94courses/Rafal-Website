@@ -66,10 +66,10 @@ async function Courses({ searchParams }: { searchParams: SP }) {
   const owners = live
     ? await db.profile.findMany({
         where: { id: { in: courses.map((c) => c.forProfileId).filter((x): x is string => !!x) } },
-        select: { id: true, fullName: true },
+        select: { id: true, fullName: true, fullNameEn: true },
       })
     : [];
-  const ownerName = new Map(owners.map((o) => [o.id, o.fullName]));
+  const ownerName = new Map(owners.map((o) => [o.id, localName(o.fullName, o.fullNameEn, locale)]));
 
   const view: View = one(sp.view) === "templates" ? "templates" : one(sp.view) === "custom" ? "custom" : "all";
   const q = (one(sp.q) ?? "").trim();
