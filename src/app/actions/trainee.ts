@@ -12,7 +12,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { rateLimit } from "@/lib/security";
 import { AVATAR_PATH, INTAKE_PATH } from "@/lib/validation/intake";
 
-type R = { ok: boolean; error?: "preview" | "invalid" | "weight" | "readonly" | "server" };
+type R = { ok: boolean; error?: "preview" | "invalid" | "weight" | "readonly" | "server" | "future" };
 
 async function activeTrainee() {
   const profile = await assertTrainee();
@@ -79,6 +79,8 @@ export async function addWeight(_: R | undefined, formData: FormData): Promise<R
     // Arabic keyboards type ٧٥ or ٧٥٫٥: convert to English digits before reading the number
     .safeParse({ weightKg: toNumberString(String(formData.get("weightKg") ?? "")) || undefined, date: formData.get("date") || new Date() });
   if (!d.success) return { ok: false, error: d.error.issues.some((i) => i.path[0] === "weightKg") ? "weight" : "invalid" };
+  // a reading can't be dated after today (Baghdad)
+  if (d.data.date.toISOString().slice(0, 10) > baghdadKey()) return { ok: false, error: "future" };
   const { profile, readOnly } = await activeTrainee();
   if (readOnly) return { ok: false, error: "readonly" };
   await db.weightEntry.create({ data: { profileId: profile.id, weightKg: d.data.weightKg, date: d.data.date } });

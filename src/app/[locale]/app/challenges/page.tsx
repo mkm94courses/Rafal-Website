@@ -55,6 +55,7 @@ async function Challenges() {
         desc: locale === "ar" ? c.descAr : c.descEn || c.descAr,
         points: c.points,
         endsAt: c.endsAt,
+        createdAt: c.createdAt,
         status: mine.get(c.id) ?? null,
       }))}
     />

@@ -1,7 +1,7 @@
 import { Fragment, Suspense } from "react";
 import { CalendarDays, Dumbbell, MessageSquareText, PlayCircle } from "lucide-react";
 import { getI18n } from "@/i18n/server";
-import { dayName, fmt, localName, plural } from "@/i18n/config";
+import { dayName, localName, plural } from "@/i18n/config";
 import { getCourseFor, getSetsOn, getTrainee, pickWorkoutDate, requireAppPage, workoutDateBounds } from "@/lib/data/trainee";
 import { SetLogger } from "@/components/app/set-logger";
 import { ExerciseStepper } from "@/components/app/exercise-stepper";
@@ -75,10 +75,9 @@ async function Train({ searchParams }: { searchParams: PageProps<"/[locale]/app/
         <section className="card overflow-hidden border-volt/40 bg-linear-to-br from-volt-soft to-surface-raised to-70% p-4 md:p-5 rtl:bg-linear-to-bl">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
-              <p className="text-[13px] font-medium text-ink-muted">{fmt(tr.dayOf, { a: current.order, b: course.days.length })}</p>
               <h2 className="text-[24px] leading-tight font-bold md:text-[28px]">{dayName(current.order, locale)}</h2>
               {targets.length > 0 && (
-                <ul aria-label={t.admin.workoutPlan.targets} className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <ul aria-label={t.admin.workoutPlan.targets} className="mt-4 flex flex-wrap items-center gap-1.5">
                   {/* each target muscle with its body picture (the muscle glowing in volt) */}
                   {targets.map((m) => (
                     <li

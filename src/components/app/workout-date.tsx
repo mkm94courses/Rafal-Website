@@ -26,9 +26,9 @@ export function WorkoutDate({ date, today, min, max }: { date: string; today: st
 
   return (
     <div className="grid gap-1.5">
-      <p className="flex items-center justify-between gap-2 text-[12px]">
-        <span className="text-ink-muted">{tr.workoutDate}</span>
-        {date === today ? <span className="font-semibold text-accent">{t.common.today}</span> : <span className="font-semibold text-warn">{tr.pastDay}</span>}
+      {/* no visible label (kept short): screen readers still hear what the field is */}
+      <p className="sr-only">
+        {tr.workoutDate} · {date === today ? t.common.today : tr.pastDay}
       </p>
       <div className={cn("relative transition-opacity duration-200", pending && "opacity-60")} aria-busy={pending}>
         <DateField name="workoutDate" defaultValue={date} min={min} max={max} required disabled={pending} onChange={change} buttonClassName="h-11 bg-surface/60" />

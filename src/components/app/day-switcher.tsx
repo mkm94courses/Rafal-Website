@@ -64,7 +64,7 @@ export function DaySwitcher({ days, initial, base, date, panels }: { days: Day[]
       <nav
         ref={nav}
         aria-label={t.app.program}
-        className="no-scrollbar -mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-3 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] lg:px-0"
+        className="no-scrollbar -mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-3 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] lg:px-0"
       >
         {days.map((d, i) => {
           const active = i === idx;
@@ -80,14 +80,11 @@ export function DaySwitcher({ days, initial, base, date, panels }: { days: Day[]
               }}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "press relative flex min-w-36 shrink-0 snap-start flex-col gap-1 rounded-md border p-3.5 transition-colors duration-200",
+                "press relative flex min-w-32 shrink-0 snap-start flex-col gap-0.5 rounded-md border px-3.5 py-2.5 transition-colors duration-200",
                 active ? "border-volt bg-volt text-on-volt" : "border-line bg-surface-raised hover:border-line-strong",
               )}
             >
-              <span className={cn("font-mono text-[12px] font-semibold transition-colors duration-200", active ? "text-on-volt/70" : "text-ink-muted")}>
-                {String(d.order).padStart(2, "0")}
-              </span>
-              <span className="text-[16px] leading-tight font-bold">{dayName(d.order, locale)}</span>
+              <span className="text-[15px] leading-tight font-bold">{dayName(d.order, locale)}</span>
               <span className={cn("truncate text-[13px] transition-colors duration-200", active ? "text-on-volt/75" : "text-ink-muted")}>
                 {plural(d.count, tr.exercisesN, locale)}
               </span>

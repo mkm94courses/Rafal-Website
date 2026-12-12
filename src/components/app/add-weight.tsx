@@ -21,7 +21,9 @@ export function AddWeightForm({ disabled }: { disabled?: boolean }) {
           ? t.app.weightInvalid
           : state.error === "readonly"
             ? t.app.expiredSub
-            : t.subscribe.errors.invalid
+            : state.error === "future"
+              ? t.app.prog.future
+              : t.subscribe.errors.invalid
       : null;
   return (
     <form
@@ -53,7 +55,7 @@ export function AddWeightForm({ disabled }: { disabled?: boolean }) {
       </div>
       <div>
         <label className="label">{t.app.date}</label>
-        <DateField name="date" disabled={disabled} />
+        <DateField name="date" disabled={disabled} max={new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Baghdad" })} />
       </div>
       <Button type="submit" disabled={pending || disabled}>
         {pending ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
